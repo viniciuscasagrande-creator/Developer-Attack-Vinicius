@@ -84,7 +84,7 @@ Forma de trabalho: entregar por etapa, avisar "Naila, pode olhar", só começar 
 ## Regras de negócio do Radar (resumo da reunião)
 
 - **Descobrir Talentos**: só filtros (em cima) e lista de artistas (embaixo). A Ficha 360° sai da tela e abre **em outra tela** ao clicar no artista. Seletor 5 / 50 / Todos visível; resumo da pesquisa em destaque.
-- **Faixa de seguidores**: remover "+100 mil"; "Personalizado" = todos (sem botão "Todos"). Critério de enquadramento (maior rede, soma ou rede-padrão por categoria) **em aberto**, decidido na etapa 0.
+- **Faixa de seguidores**: remover "+100 mil"; "Personalizado" = todos (sem botão "Todos"). Critério de enquadramento **definido** na sessão de 07/12 (etapa 0) e já implementado no código do Radar (F3 concluída).
 - **Fluxo**: Coletados (toda a base, 2.776) → Perfis confirmados (coletados que atendem a faixa + categoria + período; sem filtro, igual aos coletados) → Monitorados (só os marcados manualmente com "Monitorar" após análise humana).
 - Cards do topo reagem à categoria e à faixa. Resumo como no Radar antigo: nos dados carregados / atendem aos filtros / selecionados / fora dos filtros **com o motivo**.
 - Monitorados: todos com selo amarelo "Monitorado"; botão Ficha 360° funcionando; eliminar a tela intermediária "Ficha 360°".
@@ -92,7 +92,7 @@ Forma de trabalho: entregar por etapa, avisar "Naila, pode olhar", só começar 
 
 ## Pontos em aberto
 
-1. Critério da faixa de seguidores (F3).
+1. ~~Critério da faixa de seguidores (F3)~~ — concluído em 07/12/2026 (implementado no Radar).
 2. O que exatamente sai "antes do Todos" (F2).
 3. Significado do termo "geia" em Monitorados (M4).
 4. Formato do acompanhamento online — atendido por este painel, falta a Naila confirmar.
