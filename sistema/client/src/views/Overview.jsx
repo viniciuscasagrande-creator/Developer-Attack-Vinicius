@@ -6,6 +6,8 @@ import I from '../icons.jsx';
 import { Avatar, Meter, Tag, ValChip, Dot, StatusBtn, DueLabel } from '../ui.jsx';
 import { tasksOfList, statusesOf, etapasOf, isDoneT, isLateT, dueT, tagsOfSpace, pct, go } from '../model.js';
 
+const TCOL = { 'Gestão': '#8a8f98', 'Filtro de faixa': '#d4002a', 'Descobrir Talentos': '#1240e0', 'Artistas Monitorados': '#e0a020', 'Regra de negócio': '#7a3cf0', 'Cards e Coletas': '#0aa5a5', 'Catálogo': '#b5338a' };
+
 export default function Overview({ l, open }) {
   const { S, now } = useApp();
   const all = tasksOfList(S, l.id);
@@ -26,6 +28,10 @@ export default function Overview({ l, open }) {
   const maxOpen = Math.max(1, ...people.map(p => p.open));
   const tags = tagsOfSpace(S, l.space_id).map(g => ({ g, a: sc.filter(t => t.tags.includes(g.id)) })).filter(x => x.a.length);
   const acOk = S.ac.filter(a => a.list_id === l.id && a.ok).length, acN = S.ac.filter(a => a.list_id === l.id).length;
+  const pdOk = S.pd.filter(p => p.list_id === l.id && p.done).length, pdN = S.pd.filter(p => p.list_id === l.id).length;
+  const review = sc.filter(t => t.status === 'review').length;
+  const telas = [...new Set(all.map(t => t.tela).filter(Boolean))].filter(x => x !== 'Fora do escopo')
+    .map(x => ({ x, a: all.filter(t => t.tela === x && t.etapa !== OUT_OF_SCOPE) })).filter(g => g.a.length);
 
   return (
     <div className="content">
@@ -38,7 +44,9 @@ export default function Overview({ l, open }) {
             <Meter v={pct(done, sc.length)} />
           </div>
           <div className="kpi" style={{ '--c': 'var(--blue)' }}><div className="k"><i />Em andamento</div><div className="v">{by('active')}</div><div className="s">{by('open') + by('backlog')} ainda não iniciadas</div></div>
-          <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Pausadas</div><div className="v">{by('pause')}</div><div className="s">aguardando validação ou bloqueadas</div></div>
+          {l.kind === 'radar'
+            ? <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Aguardando validação</div><div className="v">{review}</div><div className="s">da Naila · {by('pause') - review} bloqueadas</div></div>
+            : <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Pausadas</div><div className="v">{by('pause')}</div><div className="s">aguardando validação ou bloqueadas</div></div>}
           <div className="kpi" style={{ '--c': late ? 'var(--red)' : 'var(--grn)' }}><div className="k"><i />Atrasadas</div><div className="v" style={late ? { color: 'var(--red)' } : {}}>{late}</div><div className="s">{late ? 'passaram do prazo' : 'nenhuma fora do prazo'}</div></div>
           {l.settings.sla && <div className="kpi" style={{ '--c': br ? 'var(--red)' : 'var(--grn)' }}><div className="k"><i />SLA violado</div><div className="v" style={br ? { color: 'var(--red)' } : {}}>{br}</div><div className="s">{rk} em risco (≥ 75%)</div></div>}
         </div>
@@ -81,6 +89,38 @@ export default function Overview({ l, open }) {
           </div>
         </div>
 
+        {(telas.length > 0 || acN > 0 || pdN > 0) && (
+          <div className="grid2">
+            <div className="card">
+              <div className="card-h"><h3>Por tela do sistema</h3><span className="r note">concluídas / total</span></div>
+              {telas.map(g => {
+                const d = g.a.filter(t => isDoneT(S, t)).length, c = TCOL[g.x] || 'var(--accent)';
+                return (
+                  <button key={g.x} className="prow" onClick={() => go(`l/${l.id}/lista`)}>
+                    <span className="lab"><i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 3, background: c }} />{g.x}</span>
+                    <Meter v={pct(d, g.a.length)} c={c} /><span className="v">{d}/{g.a.length}</span>
+                  </button>
+                );
+              })}
+              {!telas.length && <p className="note">As tarefas desta lista não têm tela definida.</p>}
+            </div>
+            <div className="card">
+              <div className="card-h"><h3>Checklist de aceite da Naila</h3></div>
+              {acN > 0 && (
+                <button className="prow" onClick={() => go(`l/${l.id}/aceite`)}>
+                  <span className="lab"><I n="checkc" size={15} />Itens aprovados</span><Meter v={pct(acOk, acN)} c="var(--grn)" /><span className="v">{acOk}/{acN}</span>
+                </button>
+              )}
+              {pdN > 0 && (
+                <button className="prow" onClick={() => go(`l/${l.id}/aceite`)}>
+                  <span className="lab"><I n="target" size={15} />Pontos em aberto resolvidos</span><Meter v={pct(pdOk, pdN)} c="var(--amb)" /><span className="v">{pdOk}/{pdN}</span>
+                </button>
+              )}
+              {l.kind === 'radar' && <p className="note" style={{ marginTop: 12 }}>Ranking e Crescimento, Mapa de Oportunidades e IA ficam fora até a aprovação (etapa "Depois").</p>}
+            </div>
+          </div>
+        )}
+
         <div className="grid2">
           <div className="card">
             <div className="card-h"><h3>Carga por pessoa</h3><span className="r note">tarefas abertas</span></div>
@@ -93,7 +133,7 @@ export default function Overview({ l, open }) {
             )) : <p className="note">Ninguém atribuído ainda.</p>}
           </div>
           <div className="card">
-            <div className="card-h"><h3>{tags.length ? 'Por tag' : 'Aceite'}</h3></div>
+            <div className="card-h"><h3>Por tag</h3></div>
             {tags.map(x => {
               const d = x.a.filter(t => isDoneT(S, t)).length;
               return (
@@ -102,11 +142,7 @@ export default function Overview({ l, open }) {
                 </div>
               );
             })}
-            {acN > 0 && (
-              <button className="prow" style={{ marginTop: 8 }} onClick={() => go(`l/${l.id}/aceite`)}>
-                <span className="lab"><I n="checkc" size={15} />Checklist de aceite</span><Meter v={pct(acOk, acN)} /><span className="v">{acOk}/{acN}</span>
-              </button>
-            )}
+            {!tags.length && <p className="note">Nenhuma tag usada nesta lista.</p>}
           </div>
         </div>
       </div>

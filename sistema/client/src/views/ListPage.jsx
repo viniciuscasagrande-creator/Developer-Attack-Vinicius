@@ -66,7 +66,7 @@ export default function ListPage({ l, view, open, top, crumbs, newTask, setModal
 
   const actions = (
     <>
-      {l.kind === 'radar' && <button className="btn sm" onClick={() => showMsg(msgNaila({ etapas: etapasOf(S, l.id), tasks: top_, ac: S.ac.filter(a => a.list_id === l.id) }))}><I n="msg" size={14} />Mensagem para a Naila</button>}
+      {l.kind === 'radar' && !guest && <button className="btn sm" onClick={() => showMsg(msgNaila({ etapas: etapasOf(S, l.id), tasks: top_, ac: S.ac.filter(a => a.list_id === l.id) }))}><I n="msg" size={14} />Mensagem para a Naila</button>}
       {!guest && <MoreMenu items={listMenu(l)} className="ibtn" icon="gear" title="Configurar lista" />}
     </>
   );

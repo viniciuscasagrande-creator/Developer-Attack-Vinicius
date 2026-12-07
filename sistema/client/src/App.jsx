@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { inScope, pctDone } from '@shared/domain.js';
 import { useApp } from './store.jsx';
 import { api, getUser, setUser } from './api.js';
@@ -82,6 +82,15 @@ export default function App() {
     document.title = `${pctDone(sc)}% · Developer Attack`;
   }, [S]);
 
+  // Quem só visualiza abre direto na Visão geral do Radar.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (!S || landed.current) return;
+    landed.current = true;
+    const l = S.lists.find(x => x.kind === 'radar');
+    if (l && ['guest', 'viewer'].includes(S.me?.role) && (!location.hash || location.hash === '#' || location.hash === '#/home')) go(`l/${l.id}/visao`);
+  }, [S]);
+
   useEffect(() => {
     if (S && route.kind === 'legacy-tr') {
       const tr = S.pages.find(p => /transcri/i.test(p.title));
@@ -107,6 +116,7 @@ export default function App() {
   const unread = (S.notifications || []).filter(n => !n.read).length;
   const isAdmin = me?.role === 'admin';
   const guest = ['guest', 'viewer'].includes(me?.role);
+  const radarL = S.lists.find(x => x.kind === 'radar');
   const toggle = k => setExpanded(x => ({ ...x, [k]: !(x[k] ?? true) }));
   const isOpen = k => expanded[k] ?? true;
   const running = S.tasks.find(t => t.time.some(e => !e.end && e.user_id === me?.id));
@@ -175,6 +185,7 @@ export default function App() {
         </div>
         <button className="side-search" onClick={() => setPalette(true)}><I n="search" />Buscar…<kbd>Ctrl K</kbd></button>
         <div className="side-nav">
+          {radarL && <a className={'nitem ' + (route.kind === 'l' && +route.a === radarL.id && (route.b || 'visao') === 'visao' ? 'on' : '')} href={`#/l/${radarL.id}/visao`}><I n="chart" />Visão geral</a>}
           <a className={'nitem ' + (route.kind === 'home' ? 'on' : '')} href="#/home"><I n="home" />Início</a>
           <a className={'nitem ' + (route.kind === 'inbox' ? 'on' : '')} href="#/inbox"><I n="inbox" />Caixa de entrada{unread > 0 && <span className="pill">{unread}</span>}</a>
           <a className={'nitem ' + (route.kind === 'atividade' ? 'on' : '')} href="#/atividade"><I n="pulse" />Atividade</a>
