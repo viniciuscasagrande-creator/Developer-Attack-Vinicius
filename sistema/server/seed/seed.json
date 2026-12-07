@@ -1,0 +1,1062 @@
+{
+  "v": 1,
+  "updatedAt": 0,
+  "etapas": [
+    {
+      "id": 0,
+      "n": "Alinhamento de critérios",
+      "s": "2026-12-07",
+      "e": "2026-12-07",
+      "v": "Sessão Naila e Vinícius",
+      "val": "pendente"
+    },
+    {
+      "id": 1,
+      "n": "Filtro de faixa",
+      "s": "2026-12-08",
+      "e": "2026-12-08",
+      "v": "Naila",
+      "val": "pendente"
+    },
+    {
+      "id": 2,
+      "n": "Tela Descobrir Talentos enxuta",
+      "s": "2026-12-09",
+      "e": "2026-12-09",
+      "v": "Naila",
+      "val": "pendente"
+    },
+    {
+      "id": 3,
+      "n": "Ficha 360° em tela própria",
+      "s": "2026-12-10",
+      "e": "2026-12-10",
+      "v": "Naila",
+      "val": "pendente"
+    },
+    {
+      "id": 4,
+      "n": "Coletados → Confirmados → Monitorados",
+      "s": "2026-12-11",
+      "e": "2026-12-14",
+      "v": "Naila",
+      "val": "pendente"
+    },
+    {
+      "id": 5,
+      "n": "Limpeza da tela de Coletas",
+      "s": "2026-12-15",
+      "e": "2026-12-15",
+      "v": "Naila",
+      "val": "pendente"
+    },
+    {
+      "id": 6,
+      "n": "Rodada final",
+      "s": "2026-12-16",
+      "e": "2026-12-16",
+      "v": "Naila (aprovação)",
+      "val": "pendente"
+    },
+    {
+      "id": 7,
+      "n": "Depois (fora do escopo agora)",
+      "s": "",
+      "e": "",
+      "v": "A definir",
+      "val": "pendente"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "G1",
+      "tela": "Gestão",
+      "tipo": "Requisição de serviço",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 0,
+      "t": "Enviar ata, cronograma e link do acompanhamento para a Naila",
+      "d": "A Naila pediu ata da reunião, cronograma e algo online para acompanhar o andamento. Este painel é o acompanhamento; enviar o link junto com a ata.",
+      "ref": "29:42 a 30:12",
+      "status": "todo",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": 1796644800000,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "F3",
+      "tela": "Filtro de faixa",
+      "tipo": "Problema",
+      "imp": 1,
+      "urg": 1,
+      "etapa": 0,
+      "t": "Definir o critério de enquadramento na faixa de seguidores",
+      "d": "Hoje não está claro qual rede é usada (Instagram, YouTube ou outra). Camila Farani tem ~1,16 mi no Instagram e ~99,9 mil no YouTube e entra na faixa de 400 mil. Decidir: maior rede, soma, ou rede-padrão por categoria.",
+      "ref": "02:51 a 03:56",
+      "status": "todo",
+      "resp": "VC",
+      "sub": [
+        {
+          "t": "Levantar seguidores por rede de cada categoria",
+          "ok": false
+        },
+        {
+          "t": "Propor regra (maior rede, soma ou rede-padrão)",
+          "ok": false
+        },
+        {
+          "t": "Registrar decisão em Pontos em aberto",
+          "ok": false
+        }
+      ],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": 1796644800000,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "F4",
+      "tela": "Filtro de faixa",
+      "tipo": "Requisição de serviço",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 0,
+      "t": "Sessão conjunta Naila e Vinícius: critério por categoria",
+      "d": "Analisar \"situação por situação\" por categoria. Exemplo: Infantil deveria ficar só em 200 a 400 mil, mas faltam dados de Instagram de vários perfis.",
+      "ref": "04:54 a 05:49",
+      "status": "todo",
+      "resp": "NA",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": 1796644800000,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "F1",
+      "tela": "Filtro de faixa",
+      "tipo": "Incidente",
+      "imp": 1,
+      "urg": 1,
+      "etapa": 1,
+      "t": "Remover a opção \"+100 mil\" das faixas",
+      "d": "\"+100 mil\" puxa todos acima de 100 mil; por isso Camila Farani aparece mesmo com a faixa 200 a 400 mil. Ao desmarcar \"100 a 200 mil\" ela some, como esperado.",
+      "ref": "06:02 a 07:29",
+      "status": "todo",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": 1796644800000,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "F2",
+      "tela": "Filtro de faixa",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 1,
+      "t": "Personalizado = todos; remover o item antes do \"Todos\"",
+      "d": "\"Personalizado\" sem limites = todos, então não precisa criar botão \"Todos\", basta tirar o \"+100 mil\". Confirmar com a Naila o item exato que sai antes do \"Todos\".",
+      "ref": "07:11 a 07:45",
+      "status": "todo",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": 1796644800000,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A1",
+      "tela": "Descobrir Talentos",
+      "tipo": "Incidente",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 2,
+      "t": "Corrigir o botão do artista (travado ou lento)",
+      "d": "Clicar no artista na lista \"Artistas Encontrados\" está travado ou lento.",
+      "ref": "00:00",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A2",
+      "tela": "Descobrir Talentos",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 2,
+      "t": "Remover a Ficha 360° / \"Evolução do artista\" embutida",
+      "d": "Abaixo dos filtros aparece um artista fixo (Camila Farani, Afonso Padilha) sem relação com o filtro aplicado.",
+      "ref": "00:18 a 00:57",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A3",
+      "tela": "Descobrir Talentos",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 2,
+      "t": "Tela só com filtros (em cima) e lista de artistas (embaixo)",
+      "d": "\"Mais nada nessa tela.\"",
+      "ref": "08:51 a 09:00",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A5",
+      "tela": "Descobrir Talentos",
+      "tipo": "Requisição de mudança",
+      "imp": 2,
+      "urg": 2,
+      "etapa": 2,
+      "t": "Seletor de quantidade de resultados (5, 50, Todos) visível",
+      "d": "Hoje aparecem só 5. A opção existe dentro de Filtros avançados; deixar mais visível ou validar com a Naila.",
+      "ref": "01:03 a 02:20",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A6",
+      "tela": "Descobrir Talentos",
+      "tipo": "Requisição de mudança",
+      "imp": 2,
+      "urg": 2,
+      "etapa": 2,
+      "t": "Destacar o resumo da pesquisa",
+      "d": "O resumo (contagem de resultados) precisa ficar mais destacado: ela \"não viu na hora\".",
+      "ref": "08:13 a 08:36",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A4",
+      "tela": "Descobrir Talentos",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 3,
+      "t": "Ao clicar no artista, abrir a Ficha 360° em outra tela",
+      "d": "Abrir a Ficha 360° completa em tela própria, e não um painel na mesma página.",
+      "ref": "09:01 a 09:15",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "M1",
+      "tela": "Artistas Monitorados",
+      "tipo": "Incidente",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 3,
+      "t": "Botão \"Ficha 360°\" não funciona em Artistas Monitorados",
+      "d": "O botão não abre a ficha nessa aba.",
+      "ref": "11:02 a 11:18",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "M2",
+      "tela": "Artistas Monitorados",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 3,
+      "t": "Eliminar a tela intermediária que se diz \"Ficha 360°\"",
+      "d": "Essa tela não é a Ficha 360°. O conteúdo dela passa a aparecer ao abrir o 360° do artista.",
+      "ref": "11:25 a 11:51",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "M5",
+      "tela": "Artistas Monitorados",
+      "tipo": "Incidente",
+      "imp": 2,
+      "urg": 2,
+      "etapa": 3,
+      "t": "Estabilidade: o 360° some e volta (intermitência)",
+      "d": "O 360° chegou a sumir e voltar durante a reunião (\"bugzinho\"). Verificar estabilidade e desempenho.",
+      "ref": "12:39 a 13:12",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "B1",
+      "tela": "Regra de negócio",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 4,
+      "t": "Fluxo Coletados → Perfis confirmados → Monitorados",
+      "d": "Coletados = toda a base. Confirmados = coletados que atendem ao filtro (faixa + categoria + período). Monitorados = só quem o usuário marcou com \"Monitorar\" após análise humana.",
+      "ref": "17:47 a 26:48",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [
+        {
+          "t": "Coletados = base total, sem filtro",
+          "ok": false
+        },
+        {
+          "t": "Confirmados = coletados que atendem ao filtro",
+          "ok": false
+        },
+        {
+          "t": "Monitorados = só os marcados com \"Monitorar\"",
+          "ok": false
+        },
+        {
+          "t": "Sem filtro: Confirmados = Coletados",
+          "ok": false
+        }
+      ],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "B2",
+      "tela": "Regra de negócio",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 4,
+      "t": "Resumo da pesquisa: dados carregados, atendem, fora do filtro e motivo",
+      "d": "Mesma lógica da versão anterior: talentos nos dados carregados, atendem aos filtros, selecionados para relatório (Top 20 ou Todos) e fora dos filtros com \"Por que alguns talentos ficaram fora?\".",
+      "ref": "21:36 a 24:17",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [
+        {
+          "t": "Contagem \"nos dados carregados\"",
+          "ok": false
+        },
+        {
+          "t": "Contagem \"atendem aos filtros\"",
+          "ok": false
+        },
+        {
+          "t": "\"Fora dos filtros\" com motivo",
+          "ok": false
+        },
+        {
+          "t": "Selecionados para relatório (Top 20 / Todos)",
+          "ok": false
+        }
+      ],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "C2",
+      "tela": "Cards e Coletas",
+      "tipo": "Incidente",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 4,
+      "t": "Clicar em Coletas lista todas as 2.776",
+      "d": "Hoje a lista não chega até o final.",
+      "ref": "14:33 a 15:13",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [
+        {
+          "t": "Paginação ou rolagem até o fim",
+          "ok": false
+        },
+        {
+          "t": "Conferir total = 2.776",
+          "ok": false
+        }
+      ],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "C4",
+      "tela": "Cards e Coletas",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 4,
+      "t": "Categoria selecionada propaga para os cards do topo",
+      "d": "Ao trocar para Cantores, os cards Perfis confirmados e Monitorados mostram só cantores. \"Eu mudei aqui, já tinha que mudar aqui também.\"",
+      "ref": "18:14 a 18:36",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "M3",
+      "tela": "Artistas Monitorados",
+      "tipo": "Incidente",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 4,
+      "t": "Selo amarelo \"Monitorado\" em todos os artistas da aba",
+      "d": "Hoje alguns aparecem sem o selo.",
+      "ref": "13:35 a 14:10",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "C1",
+      "tela": "Cards e Coletas",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 5,
+      "t": "Remover indicadores sem significado da tela de Coletas",
+      "d": "\"128 indicadores\", \"397 indicadores\", \"Via API oficial direta\", \"Última janela sincronizada: Atual\". \"Essa informação precisa estar ali? Ela tem que sair.\"",
+      "ref": "15:24 a 16:28",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "C3",
+      "tela": "Cards e Coletas",
+      "tipo": "Requisição de mudança",
+      "imp": 2,
+      "urg": 2,
+      "etapa": 5,
+      "t": "Lista de coletas com uma linha só por item",
+      "d": "Ajustar a lista para uma linha por item.",
+      "ref": "15:00",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "C5",
+      "tela": "Cards e Coletas",
+      "tipo": "Requisição de mudança",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 5,
+      "t": "Tirar o bloco de artista específico (Alex Atala) da tela de Coletas",
+      "d": "\"Isso aqui cai fora.\"",
+      "ref": "20:46 a 20:54",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "M4",
+      "tela": "Artistas Monitorados",
+      "tipo": "Problema",
+      "imp": 2,
+      "urg": 2,
+      "etapa": 5,
+      "t": "Investigar o termo \"geia\" / \"G-geia\" na tela",
+      "d": "Termo que a Naila não reconheceu; pode ser rótulo gerado pela IA. Saiu incerto na transcrição: confirmar na tela.",
+      "ref": "13:39 a 13:54",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "A7",
+      "tela": "Descobrir Talentos",
+      "tipo": "Requisição de serviço",
+      "imp": 3,
+      "urg": 3,
+      "etapa": 6,
+      "t": "Ficha 360°: avaliar incluir mais informações",
+      "d": "\"Cinco está sendo até pouco\": a tela nova pode receber mais informações.",
+      "ref": "00:57 a 01:00",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "Q1",
+      "tela": "Gestão",
+      "tipo": "Requisição de serviço",
+      "imp": 1,
+      "urg": 2,
+      "etapa": 6,
+      "t": "Regressão das etapas 1 a 5, ajustes finos e aprovação final",
+      "d": "Repassar o checklist de aceite inteiro com a Naila.",
+      "ref": "",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "S1",
+      "tela": "Catálogo",
+      "tipo": "Requisição de serviço",
+      "imp": 3,
+      "urg": 3,
+      "etapa": 7,
+      "t": "Clicar na categoria do Catálogo filtra o Radar",
+      "d": "Ex.: clicar em Palestrantes e ver só palestrantes. \"Está bom assim, depois a gente muda.\"",
+      "ref": "27:10 a 27:30",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "X1",
+      "tela": "Fora do escopo",
+      "tipo": "Requisição de mudança",
+      "imp": 3,
+      "urg": 3,
+      "etapa": 7,
+      "t": "Ranking e Crescimento",
+      "d": "Só depois que os ajustes forem validados.",
+      "ref": "28:03 a 28:27",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "X2",
+      "tela": "Fora do escopo",
+      "tipo": "Requisição de mudança",
+      "imp": 3,
+      "urg": 3,
+      "etapa": 7,
+      "t": "Mapa de Oportunidades",
+      "d": "Só depois que os ajustes forem validados.",
+      "ref": "28:03 a 28:27",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    },
+    {
+      "id": "X3",
+      "tela": "Fora do escopo",
+      "tipo": "Requisição de mudança",
+      "imp": 3,
+      "urg": 3,
+      "etapa": 7,
+      "t": "Resumo de perfil por IA e agente de IA",
+      "d": "Etapa futura; a Naila já projetou o agente.",
+      "ref": "25:51 a 26:14",
+      "status": "backlog",
+      "resp": "VC",
+      "sub": [],
+      "log": [
+        {
+          "at": 1796603667391,
+          "txt": "Criada a partir da ata de 04/12/2026"
+        }
+      ],
+      "openedAt": null,
+      "respondedAt": null,
+      "resolvedAt": null,
+      "pauseStart": null,
+      "pausedMs": 0,
+      "due": ""
+    }
+  ],
+  "ac": [
+    {
+      "id": 1,
+      "t": "Clicar no artista na lista responde na hora e abre a Ficha 360° em outra tela",
+      "links": [
+        "A1",
+        "A4"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 2,
+      "t": "A tela Descobrir Talentos tem só os filtros e a lista, sem painel de artista fixo",
+      "links": [
+        "A2",
+        "A3"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 3,
+      "t": "É possível ver 5, 50 ou todos os resultados",
+      "links": [
+        "A5"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 4,
+      "t": "Faixa 200 a 400 mil não traz artistas fora dela (ex.: Camila Farani)",
+      "links": [
+        "F1",
+        "F3"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 5,
+      "t": "Não existe mais a opção \"+100 mil\"",
+      "links": [
+        "F1"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 6,
+      "t": "Sem filtro, Perfis confirmados = Coletados",
+      "links": [
+        "B1"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 7,
+      "t": "Trocar a categoria atualiza os cards Confirmados e Monitorados",
+      "links": [
+        "C4"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 8,
+      "t": "Clicar em Coletas lista todas as 2.776, uma linha por item",
+      "links": [
+        "C2",
+        "C3"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 9,
+      "t": "O resumo mostra \"atendem ao filtro\", \"fora do filtro\" e o motivo",
+      "links": [
+        "B2"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 10,
+      "t": "Todo artista em Monitorados tem o selo amarelo",
+      "links": [
+        "M3"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 11,
+      "t": "O botão Ficha 360° funciona em Artistas Monitorados",
+      "links": [
+        "M1"
+      ],
+      "ok": false,
+      "at": null
+    },
+    {
+      "id": 12,
+      "t": "A tela de Coletas não mostra mais \"128/397 indicadores\", \"Via API oficial direta\" nem o bloco Alex Atala",
+      "links": [
+        "C1",
+        "C5"
+      ],
+      "ok": false,
+      "at": null
+    }
+  ],
+  "pd": [
+    {
+      "id": 1,
+      "q": "Critério da faixa de seguidores (F3): maior rede, soma ou rede-padrão por categoria?",
+      "c": "Depende da sessão da etapa 0.",
+      "links": [
+        "F3",
+        "F4"
+      ],
+      "dec": "",
+      "done": false
+    },
+    {
+      "id": 2,
+      "q": "O que exatamente deve sair \"antes do Todos\" [07:45]?",
+      "c": "Fala curta, confirmar na tela.",
+      "links": [
+        "F2"
+      ],
+      "dec": "",
+      "done": false
+    },
+    {
+      "id": 3,
+      "q": "Significado do termo \"geia\" na aba Monitorados",
+      "c": "Confirmar na tela e com quem gerou o rótulo.",
+      "links": [
+        "M4"
+      ],
+      "dec": "",
+      "done": false
+    },
+    {
+      "id": 4,
+      "q": "Formato do acompanhamento online pedido pela Naila",
+      "c": "Proposta: este painel, com status por etapa.",
+      "links": [
+        "G1"
+      ],
+      "dec": "",
+      "done": false
+    }
+  ],
+  "cfg": {
+    "h0": 9,
+    "h1": 18,
+    "sla": {
+      "P1": {
+        "r": 1,
+        "s": 8
+      },
+      "P2": {
+        "r": 4,
+        "s": 16
+      },
+      "P3": {
+        "r": 8,
+        "s": 24
+      },
+      "P4": {
+        "r": 16,
+        "s": 40
+      }
+    }
+  }
+}

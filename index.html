@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer Attack Vinicius</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,700;112,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, dense and calm, like a well-run service desk
+   IDEA a ClickUp-style workspace whose spine is the ITIL SLA clock per atividade
+   PICTURE the live list/board itself, SLA chips and stage bars carry the state
+   COLOUR white or near-black ground, black sidebar, cobalt action, signal red for breach, amber for waiting
+   TYPE Archivo wide 800 for titles and numerals + Inter for text
+   LAYOUT sidebar | main with view tabs; phone: top bar + slide-in menu, tabs scroll */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f12);--ink:light-dark(#111318,#ececf0);--mute:light-dark(#5d6370,#9aa0ab);--line:light-dark(#e4e6eb,#262932);--soft:light-dark(#f4f6fa,#171a20);--card:light-dark(#ffffff,#14161b);--blue:light-dark(#1240e0,#6f8dff);--blue-s:light-dark(#e8eeff,#1a2350);--red:light-dark(#d4002a,#ff5a6e);--red-s:light-dark(#ffe9ec,#3a1218);--amb:light-dark(#b97800,#f2b233);--amb-s:light-dark(#fff4dc,#382a0c);--grn:light-dark(#11804a,#3ccf86);--grn-s:light-dark(#e3f6ec,#0f2e20);--side:#0d0e11;--side-ink:#e9e9ee;--side-mute:#8b8f9a}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);height:100%}
+aside{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;overflow-y:auto;padding:16px 12px}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 14px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--blue);display:grid;place-items:center;font:800 15px Archivo;color:#fff;flex:none}
+.brand b{font:800 15px/1.1 Archivo;display:block}
+.brand small{color:var(--side-mute);font-size:12px}
+.nav h4{font-size:12px;font-weight:600;color:var(--side-mute);margin:16px 8px 4px}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--side-ink);text-decoration:none;font-size:14px;min-height:38px}
+.nav a:hover{background:#1c1e24}
+.nav a.on{background:#23262f;font-weight:600}
+.nav a .n{margin-left:auto;font-size:12px;color:var(--side-mute)}
+.nav a i{width:8px;height:8px;border-radius:3px;flex:none}
+.sidefoot{margin-top:auto;padding:14px 8px 4px;display:grid;gap:8px}
+.sync{font-size:12px;color:var(--side-mute);display:flex;align-items:center;gap:8px}
+.sync i{width:8px;height:8px;border-radius:50%;background:#777}
+.sync.cloud i{background:#3ccf86}.sync.local i{background:#f2b233}.sync.ro i{background:#ff5a6e}
+.sbtn{background:#1c1e24;border:1px solid #2c2f38;color:var(--side-ink);border-radius:8px;padding:9px 10px;text-align:left;font-size:13px}
+.sbtn:hover{background:#262932}
+main{overflow-y:auto;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:14px max(3vw,16px) 0}
+.toprow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font:800 clamp(22px,2.6vw,30px)/1.05 Archivo;letter-spacing:-.02em;margin:0}
+.top .sub{color:var(--mute);font-size:13px}
+.menu{display:none;border:1px solid var(--line);background:var(--card);border-radius:8px;width:42px;height:42px}
+.tabs{display:flex;gap:2px;overflow-x:auto;margin-top:10px;scrollbar-width:none}
+.tabs a{flex:none;padding:10px 14px;border-bottom:2px solid transparent;color:var(--mute);text-decoration:none;font-weight:500;font-size:14px}
+.tabs a.on{color:var(--ink);border-color:var(--blue)}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px;min-height:40px;font-weight:500;font-size:14px}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.view{padding:20px max(3vw,16px) 60px;display:none}
+.view.on{display:block}
+h2{font:800 22px/1.1 Archivo;letter-spacing:-.01em;margin:26px 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+.muted{color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+.kpi b{display:block;font:800 clamp(28px,3.4vw,40px)/1 Archivo;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.red b{color:var(--red)}.kpi.amb b{color:var(--amb)}.kpi.grn b{color:var(--grn)}.kpi.blue b{color:var(--blue)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;margin-top:20px}
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px}
+.prow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.prow:last-child{border-bottom:0}
+.prow .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;display:flex}
+.bar>i{display:block;height:100%}
+.prow .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute)}
+.stack{display:flex;height:16px;border-radius:6px;overflow:hidden;background:var(--soft)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.filters input,.filters select,.fld input,.fld select,.fld textarea{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;min-height:40px;font-size:16px}
+.filters input{flex:1 1 220px}
+.group{margin-bottom:18px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.ghead{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--soft);border:0;width:100%;text-align:left;font-weight:600;flex-wrap:wrap}
+.ghead .gd{font-weight:400;color:var(--mute);font-size:13px}
+.ghead .gp{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--mute)}
+.ghead .gp .bar{width:90px}
+.chev{transition:transform .15s;display:inline-block;width:12px}
+.group.closed .chev{transform:rotate(-90deg)}
+.group.closed .rows{display:none}
+.row{display:grid;grid-template-columns:26px 3.2em minmax(0,1fr) auto auto auto auto 30px;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:14px;cursor:pointer}
+.row:hover{background:var(--soft)}
+.row .id{font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.row .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.done .tt{text-decoration:line-through;color:var(--mute)}
+.ring{width:18px;height:18px;border-radius:50%;border:2px solid var(--mute);background:none;padding:0}
+.ring.done{background:var(--grn);border-color:var(--grn)}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600;white-space:nowrap;line-height:1.6}
+.st-backlog{background:var(--soft);color:var(--mute)}.st-todo{background:var(--blue-s);color:var(--blue)}.st-doing{background:var(--blue);color:#fff}.st-review{background:var(--amb-s);color:var(--amb)}.st-blocked{background:var(--red-s);color:var(--red)}.st-done{background:var(--grn-s);color:var(--grn)}
+.P1{background:var(--red);color:#fff}.P2{background:var(--amb-s);color:var(--amb)}.P3{background:var(--blue-s);color:var(--blue)}.P4{background:var(--soft);color:var(--mute)}
+.sla-ok{color:var(--grn);background:var(--grn-s)}.sla-risk{color:var(--amb);background:var(--amb-s)}.sla-breach{color:#fff;background:var(--red)}.sla-na,.sla-wait{color:var(--mute);background:var(--soft)}.sla-met{color:var(--grn);background:var(--grn-s)}.sla-late{color:var(--red);background:var(--red-s)}
+select.stsel{border:0;border-radius:6px;padding:3px 6px;font-size:12px;font-weight:600;min-height:28px;cursor:pointer}
+.due{font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.due.late{color:var(--red);font-weight:600}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;background:#4a5263}
+.av.VC{background:var(--blue)}.av.NA{background:#b5338a}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(250px,1fr);gap:12px;overflow-x:auto;padding-bottom:10px;align-items:start}
+.col{background:var(--soft);border-radius:12px;padding:10px;min-height:200px}
+.col.over{outline:2px dashed var(--blue)}
+.colh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;padding:4px 4px 10px}
+.colh .n{color:var(--mute);font-weight:500}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:grab;font-size:14px}
+.card:hover{border-color:var(--mute)}
+.card .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.card .ct{font-weight:500;margin-top:2px}
+.gantt{overflow-x:auto}
+.gt{display:grid;min-width:760px}
+.gcell{border-bottom:1px solid var(--line);padding:10px 8px;font-size:13px}
+.ghd{font-weight:600;color:var(--mute);font-size:12px;text-align:center;border-bottom:1px solid var(--line);padding:8px 0}
+.ghd.today{color:var(--red)}
+.gbar{position:relative;height:30px;border-radius:7px;background:var(--blue-s);overflow:hidden;align-self:center;margin:6px 3px}
+.gbar>i{position:absolute;inset:0 auto 0 0;background:var(--blue)}
+.gbar>span{position:relative;font-size:12px;font-weight:600;line-height:30px;padding:0 8px;white-space:nowrap;color:var(--ink);mix-blend-mode:normal}
+.gbar.ok{background:var(--grn-s)}.gbar.ok>i{background:var(--grn)}
+.et{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;background:var(--card)}
+.et .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.et input[type=date],.et select{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 8px;min-height:36px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.mx{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:4px;font-size:13px;max-width:440px}
+.mx div{padding:10px;border-radius:6px;text-align:center}
+.mx .h{color:var(--mute);font-weight:600;background:none}
+.pol input{width:70px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:5px 6px;font-size:16px;text-align:right}
+.meter{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;width:120px;display:inline-block;vertical-align:middle;margin-right:8px}
+.meter>i{display:block;height:100%}
+.ck{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.ck input{width:22px;height:22px;margin-top:2px;accent-color:var(--grn)}
+.ck.ok label{color:var(--mute);text-decoration:line-through}
+.links{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.lk{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600}
+.flow{display:grid;gap:0;max-width:640px}
+.fbox{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;background:var(--card)}
+.fbox b{font:800 18px Archivo;display:block}
+.fbox.a{border-color:var(--mute)}.fbox.b{border-color:var(--blue)}.fbox.c{border-color:var(--amb);background:var(--amb-s)}
+.farrow{padding:8px 0 8px 28px;border-left:2px solid var(--line);margin-left:26px;font-size:13px;color:var(--mute)}
+.doc p,.doc li{max-width:72ch}
+.doc ul,.doc ol{padding-left:1.2em}
+.tr{display:grid;grid-template-columns:4em minmax(0,1fr);gap:10px;padding:5px 8px;border-radius:6px;font-size:14px}
+.tr:target,.tr.hl{background:var(--amb-s)}
+.tr time{color:var(--mute);font-variant-numeric:tabular-nums}
+mark{background:var(--amb-s);color:inherit;border-radius:3px}
+pre.raw{white-space:pre-wrap;font:13px/1.55 ui-monospace,Consolas,monospace;background:var(--soft);padding:16px;border-radius:10px;max-height:520px;overflow:auto}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:none}
+.scrim.on{display:block}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--bg);border-left:1px solid var(--line);z-index:21;overflow-y:auto;transform:translateX(105%);transition:transform .2s;padding:18px 20px 40px}
+.drawer.on{transform:none}
+.dhead{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.dtitle{width:100%;font:800 22px/1.15 Archivo;border:1px solid transparent;background:none;border-radius:8px;padding:6px;resize:none}
+.dtitle:hover,.dtitle:focus{border-color:var(--line)}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.fld{display:grid;gap:4px;font-size:12px;color:var(--mute);font-weight:600}
+.fld select,.fld input,.fld textarea{font-weight:400;color:var(--ink);width:100%}
+.fld textarea{min-height:110px;resize:vertical}
+.slabox{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:13px}
+.slabox b{display:block;font-size:15px}
+.subs .s{display:flex;gap:8px;align-items:center;padding:5px 0}
+.subs .s input[type=checkbox]{width:18px;height:18px;accent-color:var(--grn)}
+.subs .s span{flex:1}
+.subs .s.ok span{text-decoration:line-through;color:var(--mute)}
+.xbtn{border:0;background:none;color:var(--mute);font-size:18px;width:32px;height:32px;border-radius:6px}
+.xbtn:hover{background:var(--soft)}
+.log{font-size:13px;border-left:2px solid var(--line);padding-left:12px;margin-top:8px}
+.log div{padding:4px 0}
+.log time{color:var(--mute);margin-right:8px;font-variant-numeric:tabular-nums}
+.modal{position:fixed;inset:0;display:none;place-items:center;z-index:30;background:rgba(0,0,0,.4);padding:16px}
+.modal.on{display:grid}
+.mbox{background:var(--bg);border-radius:14px;padding:20px;width:min(640px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line)}
+.mbox textarea{width:100%;min-height:240px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px;font:13px/1.5 ui-monospace,Consolas,monospace}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111318;color:#fff;border-radius:10px;padding:10px 14px;display:none;gap:14px;align-items:center;z-index:40;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.toast.on{display:flex}
+.toast button{background:none;border:0;color:#8fb0ff;font-weight:700}
+.ro{display:none;background:var(--amb-s);color:var(--amb);padding:8px max(3vw,16px);font-size:13px}
+.ro.on{display:block}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:6px}
+@media(max-width:1000px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1180px){.row{grid-template-columns:26px 3em minmax(0,1fr) auto auto;row-gap:4px}.row .tt{white-space:normal}.row .c-tela{display:none}.row .c-st{grid-column:3;grid-row:2;display:flex;gap:6px;align-items:center}.row .c-sla{grid-column:4;grid-row:1}.row .c-due{grid-column:4;grid-row:2;text-align:right}.row .c-av{grid-column:5;grid-row:1/3}}
+@media(max-width:820px){
+.app{grid-template-columns:minmax(0,1fr)}
+aside{position:fixed;inset:0 auto 0 0;width:270px;z-index:25;transform:translateX(-105%);transition:transform .2s}
+aside.on{transform:none}
+.menu{display:grid;place-items:center}
+.et{grid-template-columns:minmax(0,1fr)}
+.et .acts{justify-content:flex-start}
+.slabox{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){.fgrid{grid-template-columns:minmax(0,1fr)}.prow{grid-template-columns:minmax(0,8em) minmax(0,1fr) 3.5em}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside id="side">
+  <div class="brand"><div class="logo">DA</div><div><b>Developer Attack Vinicius</b><small>Radar de Talentos · ajustes de 04/12</small></div></div>
+  <nav class="nav" id="nav">
+    <a href="#visao" data-v="visao">Visão geral</a>
+    <h4>Atividades</h4>
+    <a href="#lista" data-v="lista">Lista <span class="n" id="n-all"></span></a>
+    <a href="#quadro" data-v="quadro">Quadro (kanban)</a>
+    <a href="#cronograma" data-v="cronograma">Cronograma e etapas</a>
+    <h4>Serviço ITIL</h4>
+    <a href="#sla" data-v="sla">SLA e prioridades</a>
+    <a href="#aceite" data-v="aceite">Checklist de aceite <span class="n" id="n-ac"></span></a>
+    <a href="#pendencias" data-v="pendencias">Pontos em aberto <span class="n" id="n-pd"></span></a>
+    <h4>Documentos</h4>
+    <a href="#ata" data-v="ata">Ata e regras de negócio</a>
+    <a href="#transcricao" data-v="transcricao">Transcrição da reunião</a>
+    <h4>Telas do sistema</h4>
+    <div id="telas"></div>
+  </nav>
+  <div class="sidefoot">
+    <div class="sync" id="sync"><i></i><span>Carregando…</span></div>
+    <button class="sbtn" id="b-msg">Mensagem para a Naila</button>
+    <button class="sbtn" id="b-bkp">Backup e importação</button>
+  </div>
+</aside>
+<main id="main">
+  <div class="ro" id="ro">Somente leitura: suas mudanças ficam só neste navegador.</div>
+  <header class="top">
+    <div class="toprow">
+      <button class="menu" id="b-menu" aria-label="Abrir menu">☰</button>
+      <div><h1 id="ptitle">Visão geral</h1><div class="sub" id="psub"></div></div>
+      <div class="right"><button class="btn pri" id="b-new">+ Nova atividade</button></div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <a href="#visao" data-v="visao">Visão geral</a>
+      <a href="#lista" data-v="lista">Lista</a>
+      <a href="#quadro" data-v="quadro">Quadro</a>
+      <a href="#cronograma" data-v="cronograma">Cronograma</a>
+      <a href="#sla" data-v="sla">SLA</a>
+      <a href="#aceite" data-v="aceite">Aceite</a>
+      <a href="#ata" data-v="ata">Ata</a>
+    </nav>
+  </header>
+
+  <section class="view" id="v-visao"></section>
+
+  <section class="view" id="v-lista">
+    <div class="filters" id="flt">
+      <input id="f-q" type="search" placeholder="Buscar atividade, ID ou descrição">
+      <select id="f-st"></select><select id="f-p"></select><select id="f-tela"></select><select id="f-resp"></select>
+      <select id="f-g"><option value="etapa">Agrupar por etapa</option><option value="tela">Agrupar por tela</option><option value="status">Agrupar por status</option><option value="p">Agrupar por prioridade</option></select>
+      <button class="btn sm" id="f-clr">Limpar</button>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <section class="view" id="v-quadro">
+    <p class="note" style="margin:0 0 12px">Arraste os cartões entre colunas. "Aguardando validação" e "Bloqueado" pausam o relógio do SLA, como no ITIL (pendente do cliente).</p>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section class="view" id="v-cronograma"></section>
+  <section class="view" id="v-sla"></section>
+  <section class="view" id="v-aceite"></section>
+  <section class="view" id="v-pendencias"></section>
+
+  <section class="view doc" id="v-ata">
+    <div class="grid2" style="margin-top:0">
+      <div>
+        <h2 style="margin-top:4px">Resumo executivo</h2>
+        <p class="muted">Reunião de 04/12/2026, 17:03 às 17:34 (Google Meet, 31 min). Naila (validação e produto) e Vinícius Casagrande (desenvolvimento).</p>
+        <ol>
+          <li>A tela <b>Descobrir Talentos</b> fica só com os filtros e a lista de artistas encontrados. A Ficha 360° sai dali e abre em outra tela ao clicar no artista.</li>
+          <li>O <b>filtro por faixa de seguidores está incorreto</b>: "+100 mil" puxa todos e mascara as outras faixas. Falta definir qual rede define a faixa.</li>
+          <li>Os <b>números dos cards do topo não fecham</b> e a tela de coletas está confusa. Redefinir o fluxo Coletados → Perfis confirmados → Monitorados.</li>
+          <li><b>Foco total nesses ajustes.</b> Ranking e Crescimento e Mapa de Oportunidades só depois da validação.</li>
+          <li><b>Entregas por etapa</b>, cada uma validada pela Naila antes da próxima, a partir de segunda, 07/12/2026.</li>
+        </ol>
+        <p>Contexto: projeto tratado como muito importante pela diretoria; os dados vão alimentar um agente de IA que a Naila já projetou. Pedido: reduzir a tela ao máximo [09:53 a 10:23].</p>
+        <h2>Forma de trabalho combinada</h2>
+        <ul>
+          <li>Entregar por etapas. Ao concluir cada uma: <i>"Naila, pode olhar."</i> Ela valida e só então começa a próxima [29:23 a 30:54].</li>
+          <li>A Naila pediu ata, cronograma e acompanhamento online [29:42 a 30:12]. Este painel é esse acompanhamento.</li>
+          <li>Início: segunda-feira, 07/12/2026.</li>
+        </ul>
+        <h2>Fora do escopo agora</h2>
+        <ul>
+          <li>Ranking e Crescimento e Mapa de Oportunidades entram depois que os itens acima forem validados [28:03 a 28:27].</li>
+          <li>Resumo automático do perfil por IA e agente de IA ficam para etapa futura [25:51 a 26:14].</li>
+        </ul>
+      </div>
+      <div>
+        <h2 style="margin-top:4px">Regra de negócio central</h2>
+        <div class="flow">
+          <div class="fbox a"><b>Coletados (2.776)</b>Tudo o que entrou na base por algum critério. Ao clicar, aparecem todos [20:55].</div>
+          <div class="farrow">aplica filtros: faixa de seguidores + categoria + período</div>
+          <div class="fbox b"><b>Perfis confirmados</b>Os coletados que atendem ao filtro atual. Sem filtro, o total bate com os coletados [21:01 a 21:30].</div>
+          <div class="farrow">análise humana: abre o Instagram, avalia e clica em "Monitorar"</div>
+          <div class="fbox c"><b>Talentos monitorados</b>Só quem o usuário marcou. Filtrável por categoria (todas, só Cantores…) [25:41 a 26:48].</div>
+        </div>
+        <p class="note">Os cards do topo reagem à categoria e à faixa selecionadas (C4).</p>
+        <h3 style="margin-top:20px">Referência: versão anterior do Radar [21:36 a 24:17]</h3>
+        <ul>
+          <li><b>talentos nos dados carregados</b> (ex.: 5.084) = coletados</li>
+          <li><b>atendem aos filtros</b> (ex.: 1.159 acima de 1 milhão) = perfis confirmados</li>
+          <li><b>selecionados para relatório</b> (Top 20 ou Todos)</li>
+          <li><b>fora dos filtros</b> (ex.: 3.925), com o motivo ("Por que alguns talentos ficaram fora?")</li>
+        </ul>
+        <p><i>"É isso que você tem que fazer. Não tem segredo mais nenhum."</i> [25:10]</p>
+      </div>
+    </div>
+    <h2>Relatório original completo</h2>
+    <div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn sm" id="b-cprep">Copiar relatório</button></div>
+    <details><summary style="cursor:pointer;font-weight:600">Mostrar o texto integral do relatório de ajustes</summary><pre class="raw" id="rawrep"></pre></details>
+  </section>
+
+  <section class="view" id="v-transcricao">
+    <div class="filters"><input id="t-q" type="search" placeholder="Buscar na transcrição (ex.: Camila, coletados, +100 mil)"><span class="muted" id="t-n"></span><button class="btn sm" id="b-cptr">Copiar transcrição</button></div>
+    <div id="trlist"></div>
+  </section>
+</main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer" role="dialog" aria-label="Detalhes da atividade"></div>
+<div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="tundo">Desfazer</button></div>
+
+<script type="text/plain" id="rep-src"># Radar de Talentos: relatório de ajustes
+
+**Reunião:** 04/12/2026, das 17:03 às 17:34 (Google Meet, 31 min)
+**Participantes:** Naila (validação e produto) e Vinícius Casagrande (desenvolvimento)
+**Fonte:** gravação da reunião. A transcrição automática completa está em `transcricao-reuniao-2026-12-04.txt`, e os tempos `[mm:ss]` abaixo apontam para ela.
+
+---
+
+## 1. Resumo executivo
+
+A Naila revisou a tela **Radar de Talentos** (aba *Descobrir Talentos*), a aba **Artistas Monitorados** e os cards de indicadores do topo (*Talentos monitorados 173 · Perfis confirmados 646 · Coletas recentes 2.776 · Qualidade dos dados*). Ela comparou essas telas com a versão anterior do Radar, que ela usava.
+
+As conclusões foram estas:
+
+1. A tela *Descobrir Talentos* deve ter **apenas os filtros e a lista de artistas encontrados**. A Ficha 360° que aparece embutida abaixo dos filtros deve sair dali e abrir **em outra tela** ao clicar no artista.
+2. O **filtro por faixa de seguidores está incorreto**. A opção "+100 mil" puxa todos os artistas e mascara as outras faixas, e o critério (qual rede define a faixa) precisa ser definido.
+3. Os **números dos cards do topo não fecham entre si** e a tela de coletas está confusa. É preciso redefinir o fluxo **Coletados → Perfis confirmados → Monitorados**.
+4. **Foco total nesses ajustes.** *Ranking e Crescimento* e *Mapa de Oportunidades* só serão vistos depois que estes ajustes forem validados.
+5. Ela pediu **entregas por etapa**, cada uma validada antes de passar à próxima, para evitar retrabalho, **a partir de segunda-feira (07/12/2026)**.
+
+Contexto que a Naila deu: o projeto é tratado como **muito importante pela diretoria**, e esses dados vão alimentar depois um **agente de IA**, que ela já projetou. Ela pediu para **reduzir a tela ao máximo** [09:53 a 10:23].
+
+---
+
+## 2. Ajustes por tela
+
+### 2.1 Descobrir Talentos: lista "Artistas Encontrados"
+
+| # | Ajuste | Prioridade | Ref. |
+|---|---|---|---|
+| A1 | **Corrigir o botão do artista**: clicar no artista na lista está travado ou lento. | Alta | [00:00], [00:48] |
+| A2 | **Remover a Ficha 360° / "Evolução do artista" embutida** abaixo dos filtros. Hoje ela mostra um artista fixo (Camila Farani, Afonso Padilha) que não tem relação com o filtro aplicado. | Alta | [00:18 a 00:57], [08:42 a 09:15] |
+| A3 | A tela fica só com **os filtros (em cima) e a lista de artistas encontrados (embaixo)**. *"Mais nada nessa tela."* | Alta | [08:51 a 09:00] |
+| A4 | **Ao clicar no artista, abrir outra tela** (a Ficha 360° completa), e não um painel na mesma página. | Alta | [09:01 a 09:15] |
+| A5 | **Seletor de quantidade de resultados**: hoje aparecem só 5. É preciso poder escolher 50 ou "Todos". Durante a reunião foi visto que a opção existe dentro de *Filtros avançados*. Ela precisa ficar mais visível, ou ser validada com a Naila. | Média | [01:03 a 02:20] |
+| A6 | O **resumo da pesquisa** (contagem de resultados) precisa ficar **mais destacado**, porque ela "não viu na hora". | Média | [08:13 a 08:36] |
+| A7 | *"Cinco está sendo até pouco"*: a Ficha 360° (tela nova) pode receber mais informações. É para revisar depois. | Baixa | [00:57 a 01:00] |
+
+### 2.2 Filtro de faixa de seguidores (crítico)
+
+| # | Ajuste | Prioridade | Ref. |
+|---|---|---|---|
+| F1 | **Remover a opção "+100 mil"** das faixas. Ela puxa todos os artistas acima de 100 mil e, com isso, a Camila Farani aparece mesmo quando a faixa escolhida é 200 a 400 mil. Ao desmarcar "100 a 200 mil" ela some, como esperado. | **Crítica** | [06:02 a 07:29] |
+| F2 | "Personalizado" = sem limites, ou seja, todos. Nesse caso **não é preciso criar um botão "Todos"**, basta tirar o "+100 mil". Remover também o que estava antes do "Todos" (confirmar com a Naila o item exato). | Alta | [07:11 a 07:45] |
+| F3 | **Definir o critério de enquadramento na faixa.** Hoje não está claro qual rede é usada (Instagram, YouTube ou outra). Exemplo da reunião: a Camila Farani tem cerca de 1,16 mi no Instagram e cerca de 99,9 mil no YouTube e entra na faixa de 400 mil. Decidir se vale a maior rede, a soma ou uma rede-padrão por categoria. | **Crítica** | [02:51 a 03:56], [04:39 a 05:52] |
+| F4 | **Sessão conjunta Naila e Vinícius** para analisar "situação por situação" por categoria. Exemplo: Infantil deveria ficar só em 200 a 400 mil, mas faltam dados de Instagram de vários perfis. | Alta | [04:54 a 05:49] |
+
+### 2.3 Artistas Monitorados
+
+| # | Ajuste | Prioridade | Ref. |
+|---|---|---|---|
+| M1 | O **botão "Ficha 360°" não funciona** nessa aba. | Alta | [11:02 a 11:18] |
+| M2 | A tela que se diz "Ficha 360°" **não é a Ficha 360°**. Essa tela intermediária deve ser **eliminada**, porque o conteúdo dela passa a aparecer ao abrir o 360° do artista. | Alta | [11:25 a 11:51] |
+| M3 | **Todos os artistas da aba Monitorados devem ter o selo amarelo "Monitorado".** Hoje alguns aparecem sem ele. | Alta | [13:35 a 14:10] |
+| M4 | Investigar o termo **"geia" / "G-geia"** que aparece na tela e que a Naila não reconheceu. Pode ser um rótulo gerado pela IA. *(O termo saiu incerto na transcrição; confirmar na tela.)* | Média | [13:39 a 13:54] |
+| M5 | Intermitência: o 360° chegou a sumir e voltou durante a reunião ("bugzinho"). Verificar estabilidade e desempenho. | Média | [12:39 a 13:12] |
+
+### 2.4 Cards do topo e tela de Coletas (auditoria)
+
+| # | Ajuste | Prioridade | Ref. |
+|---|---|---|---|
+| C1 | **Tela de Coletas confusa.** Remover ou explicar os indicadores sem significado claro para o usuário: *"128 indicadores"*, *"397 indicadores"*, *"Via API oficial direta"*, *"Última janela sincronizada: Atual"*. A instrução da Naila foi: *"Essa informação precisa estar ali? Ela tem que sair."* | Alta | [15:24 a 16:28] |
+| C2 | **Ao clicar em "Coletas" (2.776), listar todas as 2.776.** Hoje a lista não chega até o final. | Alta | [14:33 a 15:13], [17:13 a 17:25] |
+| C3 | Ajustar a lista para **uma linha só por item**. | Média | [15:00] |
+| C4 | A **categoria selecionada deve se propagar aos cards**: ao trocar para Cantores, os cards *Perfis confirmados* e *Monitorados* devem mostrar só cantores. *"Eu mudei aqui, já tinha que mudar aqui também."* | Alta | [18:14 a 18:36], [19:06 a 19:22] |
+| C5 | **Tirar da tela de Coletas o bloco que mostra um artista específico** (ex.: Alex Atala). *"Isso aqui cai fora."* | Alta | [20:46 a 20:54] |
+
+### 2.5 Catálogo por categoria (sugestão, baixa prioridade)
+
+| # | Ajuste | Prioridade | Ref. |
+|---|---|---|---|
+| S1 | O painel "Catálogo Nacional de Talentos" com contagem por categoria (Cantores 95, Palestrantes 14, Peças de teatro 12…) agradou. Uma ideia é **clicar na categoria e filtrar a tela do Radar** (ex.: clicar em Palestrantes e ver só palestrantes). A Naila disse *"está bom assim, depois a gente muda"*. | Baixa | [27:10 a 27:30] |
+
+---
+
+## 3. Regra de negócio: fluxo Coletados → Confirmados → Monitorados
+
+Este é o ponto central da reunião [17:47 a 26:48]. O fluxo que a Naila descreveu:
+
+COLETADOS (2.776)            tudo o que entrou na base por algum critério
+   │  aplica filtros: faixa de seguidores + categoria + período
+   ▼
+PERFIS CONFIRMADOS           os coletados que ATENDEM ao filtro atual
+   │  análise humana: abre o Instagram, avalia o perfil e decide
+   ▼  botão "Monitorar"
+TALENTOS MONITORADOS         só os que o usuário selecionou manualmente
+                             (filtrável por categoria: todas ou só Cantores, etc.)
+
+**Regras:**
+
+1. **Coletados** são toda a base, independente de filtro. Ao clicar, aparecem todos [20:55].
+2. **Perfis confirmados** são os coletados que atendem ao filtro aplicado (faixa + categoria). Exemplo: com 100 a 200 mil e Gastronomia aparecem "tantos perfis confirmados", e com todas as categorias aparecem todos. **O total deve bater com os coletados** quando não há filtro [21:01 a 21:30].
+3. **Monitorados** recebem só quem o usuário marcou com "Monitorar", depois de uma análise humana. Mais tarde a IA vai ajudar nessa análise, mas isso é outra etapa [25:41 a 26:48].
+4. Os **cards do topo reagem à categoria e à faixa selecionadas** (ver C4).
+
+**Referência: versão anterior do Radar** (mostrada em [21:36 a 24:17]). O resumo da pesquisa exibia:
+- **talentos nos dados carregados** (ex.: 5.084), que correspondem aos **coletados**;
+- **atendem aos filtros** (ex.: 1.159 acima de 1 milhão), que correspondem aos **perfis confirmados**;
+- **selecionados para relatório** (Top 20 ou Todos);
+- **fora dos filtros** (ex.: 3.925), **com a explicação do motivo** ("Por que alguns talentos ficaram fora?").
+
+A Naila quer **essa mesma lógica e esse mesmo resumo** no Radar novo. *"É isso que você tem que fazer. Não tem segredo mais nenhum."* [25:10]
+
+---
+
+## 4. Fora do escopo agora
+
+- **Ranking e Crescimento** e **Mapa de Oportunidades** só entram depois que os itens acima forem validados [28:03 a 28:27].
+- Resumo automático do perfil do artista por IA e agente de IA ficam para uma etapa futura [25:51 a 26:14].
+
+---
+
+## 5. Forma de trabalho combinada
+
+- Entregar **por etapas**. Ao concluir cada uma, avisar: *"Naila, pode olhar."* Ela valida e só então começa a próxima, para evitar retrabalho [29:23 a 30:54].
+- A Naila pediu **ata, cronograma e um acompanhamento online** para ver o andamento [29:42 a 30:12].
+- **Início: segunda-feira, 07/12/2026.**
+
+---
+
+## 6. Cronograma sugerido
+
+As datas são uma proposta para ajustar com a Naila. Cada etapa termina com a validação dela.
+
+| Etapa | Itens | Entrega | Validação |
+|---|---|---|---|
+| **0. Alinhamento de critérios** | F3, F4: definir qual rede ou regra enquadra a faixa de seguidores, por categoria | seg 07/12 | Sessão Naila e Vinícius |
+| **1. Filtro de faixa** | F1, F2 (remover "+100 mil"; Personalizado = todos), aplicar o critério definido na etapa 0 | ter 08/12 | Naila |
+| **2. Tela Descobrir Talentos enxuta** | A1, A2, A3, A5, A6 (só filtros + lista; botão do artista; quantidade; resumo em destaque) | qua 09/12 | Naila |
+| **3. Ficha 360° em tela própria** | A4, M1, M2, M5 (abrir em outra tela; eliminar a tela intermediária; corrigir o botão em Monitorados) | qui 10/12 | Naila |
+| **4. Coletados → Confirmados → Monitorados** | Seção 3 + C2, C4, M3 (listar as 2.776; cards reagindo à categoria e à faixa; selo Monitorado; resumo com "atendem", "fora dos filtros" e motivo) | seg 14/12 | Naila |
+| **5. Limpeza da tela de Coletas** | C1, C3, C5, M4 (remover indicadores sem significado e o bloco de artista específico; uma linha por item; termo "geia") | ter 15/12 | Naila |
+| **6. Rodada final** | Regressão das etapas 1 a 5, ajustes finos, A7 | qua 16/12 | Naila (aprovação) |
+| *Depois* | Ranking e Crescimento → Mapa de Oportunidades → S1 → IA | a definir | — |
+
+---
+
+## 7. Checklist de aceite (para a Naila validar)
+
+- [ ] Clicar no artista na lista responde na hora e abre a Ficha 360° **em outra tela**
+- [ ] A tela *Descobrir Talentos* tem só os filtros e a lista, sem painel de artista fixo
+- [ ] É possível ver 5, 50 ou **todos** os resultados
+- [ ] Faixa 200 a 400 mil **não** traz artistas fora dela (ex.: Camila Farani)
+- [ ] Não existe mais a opção "+100 mil"
+- [ ] Sem filtro, Perfis confirmados = Coletados
+- [ ] Trocar a categoria atualiza os cards Confirmados e Monitorados
+- [ ] Clicar em Coletas lista **todas** as 2.776, uma linha por item
+- [ ] O resumo mostra "atendem ao filtro", "fora do filtro" e **o motivo**
+- [ ] Todo artista em *Monitorados* tem o selo amarelo
+- [ ] O botão Ficha 360° funciona em *Artistas Monitorados*
+- [ ] A tela de Coletas não mostra mais "128/397 indicadores", "Via API oficial direta" nem o bloco Alex Atala
+
+---
+
+## 8. Pontos em aberto
+
+1. **Critério da faixa de seguidores** (F3): maior rede, soma ou rede-padrão por categoria? Isso depende da sessão da etapa 0.
+2. O que exatamente deve sair "antes do Todos" [07:45] (fala curta, confirmar na tela).
+3. Significado do termo "geia" na aba Monitorados (M4).
+4. Formato do acompanhamento online pedido pela Naila (página com status por etapa).
+</script>
+
+<script type="text/plain" id="tr-src">[00:00] Botão do artista, no Artistas Encontrados está travado.
+[00:07] Vai anotando aí. Ah, você está gravando, né?
+[00:11] Tá bom, querido.
+[00:12] Você está gravando também para depois usar, é melhor.
+[00:16] Então, aqui, ó.
+[00:18] Aqui não pode estar Camila Farani.
+[00:21] Tem que estar esse painel.
+[00:26] Evolução da Camila Farani.
+[00:29] Está errado, não é aqui.
+[00:32] Porque eu preciso saber aqui as informações de quem são
+[00:36] esse filtro que eu fiz.
+[00:41] Ficou claro?
+[00:44] Deu para entender bem.
+[00:46] Ó, agora veio o Alfonso Padilha, que eu cliquei, ó.
+[00:48] Ele só está lento, tá?
+[00:51] Mas o Alfonso Padilha não era para estar aqui.
+[00:55] Aqui, lá tem que estar essas informações,
+[00:57] que cinco está sendo até pouco.
+[01:00] A gente pode pôr até outra coisa que faltou, tá?
+[01:03] Aqui eu não seleciono a quantidade para ver aqui, ó.
+[01:08] Isso ficou esquecido.
+[01:10] Aqui está aparecendo cinco, e se eu quiser ver cinquenta?
+[01:13] E se eu quiser ver todos?
+[01:22] Tinha, eu estou achando que saiu.
+[01:25] Tá?
+[01:33] Vamos.
+[01:52] Filtros avançados, tá?
+[01:55] Beleza, meu amor.
+[01:59] Se eu quiser aqui todos...
+[02:01] Ah, ó, aqui seleciona, está vendo?
+[02:05] Selecionou todos, vai aparecer todos, vamos ver.
+[02:17] Perfeito.
+[02:19] Todos.
+[02:20] É isso aí.
+[02:21] Essa tela aqui, está vendo, amigão?
+[02:24] É essa tela que tem que aparecer lá.
+[02:32] É essa tela.
+[02:34] Que a gente tem que...
+[02:37] Que aparecer.
+[02:38] Aí aqui eu vou ficar aqui viajando, entendeu?
+[02:42] Eu vou chegar tudo nesses caras aqui, que eu vou começar a ver aqui, ó.
+[02:46] Não quero ver Camila Farani, não quero ver nenhum desses caras aqui.
+[02:49] Eu só quero ver aqui, ó.
+[02:51] Ó, até quatrocentos mil.
+[02:56] Ó, Camila Farani puxou quatrocentos mil, não sei se é por causa aqui do YouTube, tá?
+[03:02] Tem que ver.
+[03:03] Afonso Padilha também puxou, ó.
+[03:06] Não sei se é por causa do Disney.
+[03:10] Você tem que ver qual que é o parâmetro que nós estamos usando.
+[03:34] Não, mas aí está alguma coisa errada, nós estamos fazendo alguma coisa errada.
+[03:38] É...
+[03:41] A gente falou que quando passasse, por exemplo, o Instagram,
+[03:45] é um milhão e duzentos.
+[03:47] E ali no YouTube está nove e nove, então a gente tem que ver
+[03:50] se tem alguma coisa errada na nossa...
+[03:53] Nos nossos critérios.
+[03:55] Por exemplo, se eu quero que puxe...
+[04:00] Aqui, de duzentos a quatrocentos mil,
+[04:07] tá?
+[04:08] Eu preciso que puxe isso.
+[04:10] Ó, você viu que agora não puxou a Camila Farani?
+[04:15] Ó, será?
+[04:39] Não tem, meu amor, não tem, porque no meu fazia.
+[04:44] É isso que eu quero que você entenda.
+[04:46] Ou é porque eu pus o padrão de puxar pelo Instagram,
+[04:52] entendeu?
+[04:54] E aí que nós temos que nós dois sentarmos
+[04:57] e analisar
+[04:59] situação por situação, tá?
+[05:02] Vamos dizer lá.
+[05:04] Infantil...
+[05:07] Essa é uma situação bem complexa, porque assim, ó.
+[05:11] O infantil,
+[05:13] eu queria que ficasse somente o de duzentos a quatrocentos mil.
+[05:18] Aqui nós temos YouTube.
+[05:20] É que nenhum desse passou ainda
+[05:23] de quatrocentos mil, tá?
+[05:26] De repente, se ele tivesse um Instagram aqui que também não está puxando,
+[05:29] como está faltando um monte de informação, tá vendo?
+[05:33] Como...
+[05:36] A gente não sabe se ele
+[05:38] iria puxar no dos quatrocentos mil.
+[05:43] Então assim, nós temos que só tentar ver qual que vai ser o nosso...
+[05:49] O nosso critério em relação a puxar isso.
+[05:52] Porque se eu puxo, Camila Farani,
+[05:54] com...
+[06:02] Ah, eu sei por que que está aparecendo isso. Quer ver?
+[06:05] Olha só aqui, ó.
+[06:08] Olha aqui, ó.
+[06:13] O mais cem mil está puxando tudo.
+[06:17] Você tem que tirar esse mais cem mil desse...
+[06:24] Vendeu? Porque daí ele não vai puxar.
+[06:27] Ó, se eu tiro aqui, ó, cem a duzentos mil, ela não aparece, ó.
+[06:32] Tá vendo?
+[06:34] Pode passar, Nili.
+[06:37] Pode ver?
+[06:39] Então aqui, ó,
+[06:45] quero só de duzentos a quatrocentos mil, ela já não vai aparecer, tá vendo?
+[06:49] Agora, se eu por ela aqui do quinhentos a dez milhões, ela vai aparecer.
+[06:53] Ó.
+[06:59] Então lembrando que a gente precisa tirar esse mais cem mil aqui que está puxando
+[07:05] todos.
+[07:09] Tá bom? Porque ele pode estar confundido.
+[07:11] E aqui você foi personalizado, quer dizer o quê?
+[07:15] Você foi personalizado sem limites.
+[07:17] Será que são todos?
+[07:22] Então beleza. Então nem precisa pôr o botão.
+[07:26] Você só precisa, querido, tirar
+[07:29] isso aqui, tá?
+[07:45] Antes mesmo, tá? Dos todos.
+[08:13] Isso aqui, ó, filtros avançados, eu preciso que você...
+[08:17] Você pode... Posso te dar uma sugestão aqui?
+[08:21] Aqui, ó.
+[08:29] Aqui é um resumo, né?
+[08:31] Só deixaria ele um pouquinho mais destacado aqui.
+[08:36] Né? Só porque eu, por exemplo, não vi na hora.
+[08:41] Voltando lá,
+[08:42] Vinícius, você entendeu o que eu te falei aqui.
+[08:45] Tira isso aqui que isso não faz parte desse quadro.
+[08:50] Tá?
+[08:51] Aqui vai ver todas as informações aqui embaixo.
+[08:53] É isso que eu quero.
+[08:56] Mais nada nessa tela.
+[08:58] E os filtros que está lá em cima.
+[09:00] Só.
+[09:01] Por quê? Porque daí,
+[09:03] quando eu clicar em Camila Farane ou aqui no Afonso Padilha, quando eu clicar nele,
+[09:09] ele não tem que me abrir aqui.
+[09:13] Ele tem que me abrir uma outra tela.
+[09:15] Igual 360.
+[09:25] Você está cansado, Vinícius?
+[09:29] Está desanimado?
+[09:32] Não sei, parece que está meio desanimado.
+[09:38] Se você estiver desanimado, eu prefiro segunda-feira. Você, ó, P?
+[09:44] Então, lá.
+[09:46] Tem uma hora ainda para não brincar aqui no...
+[09:50] Está ficando muito bom, só que assim...
+[09:53] É aquilo que a gente falou, vamos reduzir o máximo possível, porque depois,
+[09:58] com todas essas informações, nós vamos fazer o nosso agente de ar.
+[10:01] Eu já até projetei.
+[10:02] Tá?
+[10:04] Está tudo projetado. Fiquei até três da manhã ontem projetando isso.
+[10:10] Tá?
+[10:11] E você tem que entender uma coisa que eu preciso que você entenda, que esse projeto é extremamente importante para nossa empresa.
+[10:18] É extremamente. A diretoria está todo mundo esperando isso.
+[10:23] Para ver se isso daí vai dar um outro direcionamento para a gente, entendeu?
+[10:29] Então, vamos lá.
+[10:30] Aqui.
+[10:31] Aqui fechou a tela de
+[10:33] radar de talentos que ele está no radar, é isso.
+[10:37] Tá?
+[10:42] Aí aqui depois vai ter outra situação.
+[10:51] Agora nós vamos para
+[10:55] artistas monitorados.
+[10:58] Aí nós chegamos aqui. Ah, precisamos só ver uma coisa aqui, tá?
+[11:02] Se eu tenho essa tela aqui, eu estou acompanhando.
+[11:05] Eu venho aqui e abro a ficha 360 que não está abrindo aqui, tá?
+[11:10] Está atrasado.
+[11:12] Ó, está vendo o botão aqui, ó?
+[11:14] Não está funcionando, tá?
+[11:18] Notou aí?
+[11:19] Vamos por aqui, ó. Ficha... Oh, meu Pai.
+[11:23] Cacete.
+[11:25] Ficha...
+[11:27] Aqui está dizendo que é a ficha 360, mas não é, né?
+[11:37] É uma outra tela. Você está vendo? Essa tela aqui, ó, você vai praticamente...
+[11:42] Praticamente você vai eliminar, tá?
+[11:47] Essa, porque ela vai aparecer na hora que você abre 360 dela.
+[11:51] E daí é aqui, ó, ó.
+[11:58] Cadê o... Onde que eu vi o 360 aqui, ô?
+[12:02] Ele está o quê?
+[12:39] Cara, mas a gente... Então ele deu algum bugzinho agora porque está mexendo, é isso ou não, amor?
+[12:55] Eu não consigo ver mais o 360.
+[13:12] Agora viu.
+[13:18] Então ele aqui, ó, e nós estamos com essa situação de...
+[13:22] O 360 é...
+[13:26] É bem isso, ó, aqui, ó, na hora que a gente chega aqui, ó.
+[13:33] Aqui, ó.
+[13:35] Esse monitorado, é isso que eu preciso que você veja...
+[13:39] Pergunta aí para a Iá como ela está projetando isso.
+[13:43] Porque esse geia, G-geia aqui, que eu não sei o que é isso...
+[13:54] Ó, ele não está escrito monitorado.
+[13:57] Eu acho que todos que estão no monitorado aqui...
+[14:01] Tem que estar inscrito... Tem que estar com o amarelinho monitorado.
+[14:06] Essa é a ideia, não é?
+[14:10] Seria eu abrir aqui e estar todos aqui no monitorado, certo?
+[14:33] Eu preciso entender assim, meu amor.
+[14:36] Eu tenho 2.776 coletados recentemente.
+[14:41] Certo?
+[14:43] Desses 2.700 e pouco que está aqui, tá?
+[14:50] É...
+[14:51] Aqui, eu não sei, ó.
+[14:54] Aqui...
+[14:56] Você vai... Ó, não chegou até o final, certo?
+[15:00] Aqui você vai arrumar para ficar só uma linha só, tá?
+[15:05] Não tenho...
+[15:07] Aqui eu não tenho 2.776 extrações.
+[15:13] Aqui eu não tenho, tá?
+[15:17] O que eu queria ver com você?
+[15:24] Essa tela aqui...
+[15:28] Ela está confusa, tá?
+[15:32] Nós estamos falando que temos 2.776 coletados.
+[15:37] 128 indicadores, eu não sei nem o que é.
+[15:42] 397 indicadores, eu também não sei o que é.
+[15:47] Última janela sincronizada foi atual.
+[15:52] O que é via API oficial direta?
+[16:18] Essa informação precisa estar ali?
+[16:28] Ela tem que sair, porque...
+[16:31] Então, Vinícius...
+[17:10] Então, você precisa ajustar com a IA.
+[17:13] De 2.776 nesse...
+[17:17] Quando eu clico nas coletas,
+[17:20] eu preciso que me apareçam todas.
+[17:23] Tá?
+[17:25] Os 2.000.
+[17:26] E aqui você...
+[17:29] Isso foi coletado.
+[17:32] E se isso foi coletado, é porque esses 2.000
+[17:37] devem ter, estão dentro dos critérios.
+[17:40] A partir de 100.000 até quantos milhões foram?
+[17:45] Você entendeu?
+[17:47] Então, pelo que eu fazia lá do outro,
+[17:53] os coletados eram uma coisa.
+[17:56] O que acontece? Os coletados é uma coisa.
+[18:02] Só para ficar bem claro para você entender.
+[18:05] Então...
+[18:07] Coletado é isso aqui. Cara, coletou.
+[18:10] Então, desses 2.776, eu tenho tantos.
+[18:14] O que tinha que ser aqui?
+[18:17] Cantores.
+[18:20] Tinha que me aparecer aqui, perfis confirmados dos cantores.
+[18:27] Entendeu?
+[18:28] E perfil sendo monitorado dos cantores.
+[18:31] Eu mudei aqui, já tinha que mudar aqui também.
+[18:36] Tá?
+[18:37] Então, veja só.
+[18:38] Se eu estou aqui nas coletas,
+[18:40] eu tenho na minha base 2.776 perfis.
+[18:47] Confirmados tinha que ser esses 2.776.
+[18:54] Confirmados, ele já está na nossa base.
+[18:57] Ele veio por um critério.
+[18:59] Certo?
+[19:01] Agora, perfis confirmado, a gente nem sabe o que é.
+[19:06] Desses 2.776, eu tinha que pôr aqui.
+[19:15] Artistas, puxar somente o perfil confirmado dos artistas.
+[19:19] Cantores.
+[19:20] Era isso que tinha que aparecer aqui.
+[19:22] Gastronomia, aparecer isso.
+[19:25] E aqui do lado, os que nós...
+[19:30] Concordo com você.
+[19:32] Exatamente do que você falou.
+[19:34] Eu chegaria aqui, monitorar.
+[19:37] E esse monitorando vinha para o talento monitorado.
+[19:53] Aí ele sobe.
+[19:54] Aí quando eu clicasse nos monitorados,
+[19:56] me aparecia só aqueles que eu selecionei.
+[19:58] Esse é o processo.
+[20:05] É o fluxograma dele.
+[20:07] E aí, sim, vai fazer todo o sentido.
+[20:16] Esse botão monitorado já está lá.
+[20:20] Ele está sendo monitorado.
+[20:22] Mas ele está entre as coletas de 2.776.
+[20:27] Pronto.
+[20:30] Esses 2.776 é o que tinha que estar abrindo aqui.
+[20:39] Aqui, todos aqueles, lembra?
+[20:42] Que a gente mostrou?
+[20:43] Não aqui agora.
+[20:44] Aqui agora está mostrando outra coisa.
+[20:46] Lembra que eu falei que aqui tem que tirar
+[20:49] essa tela aqui que pega do...
+[20:51] Alex Atala, está vendo?
+[20:54] Isso aqui cai fora.
+[20:55] Os 2.776 que estão na base independente,
+[21:01] aí eu quero pôr aqui, de 100 a 200 mil.
+[21:03] O que vai aparecer para mim?
+[21:05] De 100 a 200 mil, de gastronomia,
+[21:09] tem tantos perfis confirmados.
+[21:13] Se eu quero fazer aqui o de 500 mil,
+[21:17] o de 10 milhões e tanto, ele vai me pôr aqui.
+[21:20] Todos de gastronomia.
+[21:22] Se eu pôr todas as categorias,
+[21:23] ele me apareceria perfis confirmados.
+[21:25] Todos.
+[21:27] E devia bater com o quê?
+[21:30] Com os coletados.
+[21:31] Deixa eu ver se eu consigo entrar aqui
+[21:36] no radar de talentos,
+[21:37] eu quero te mostrar porque lá eu tinha
+[21:39] e mostrava bem bonitinho.
+[21:45] Olha aqui se aparece.
+[21:47] Está aqui.
+[21:52] Ele me aparecia aqui,
+[21:54] quer ver? Vamos ver se está funcionando alguma coisa.
+[21:56] Categorias.
+[21:58] Quando eu ponho todas,
+[22:02] vou te dar um exemplo, está bom?
+[22:04] A partir de 100 mil,
+[22:06] ele deveria me aparecer todos,
+[22:08] acima de um milhão.
+[22:11] Esse atende filtros aqui
+[22:21] seria esse aqui,
+[22:24] confirmados.
+[22:29] 172 talentos nos dados carregados.
+[22:32] Ele está dizendo aqui que eu tenho
+[22:34] 172 talentos carregados.
+[22:37] Aqui, 5.084, certo?
+[22:41] Isso aqui da minha informação que eu tinha
+[22:44] seria esse coletado teu,
+[22:49] que atende o filtro.
+[22:54] Vamos por aqui.
+[22:55] Eu pus acima de um milhão.
+[22:57] 1.159
+[23:00] que atende.
+[23:02] Aí deveria ser o...
+[23:04] É claro que isso aqui vai dar bug
+[23:06] porque não deve estar
+[23:13] ajustadinho,
+[23:15] mas só para você entender a lógica.
+[23:19] 3.925 ficaram fora,
+[23:22] porque ele está dizendo
+[23:24] que não é acima, lógico.
+[23:26] 1.159 é acima
+[23:30] de um milhão.
+[23:31] Aqui, se eu pus todas as faixas,
+[23:33] vamos ver aqui só para você entender.
+[23:38] 91 está fora do filtro,
+[23:41] que daí ele me explica aqui
+[23:43] por que esses 91 estão fora do filtro.
+[23:48] 20 selecionado para relatório,
+[23:50] porque está aqui top 20, mas são por todos.
+[23:52] Todos, o que acontece?
+[23:55] Ele me puxa todos, está vendo?
+[23:57] Então, esses aqui que atende o filtro
+[24:01] seriam os confirmados.
+[24:05] E os monitorados não tinha naquele nosso,
+[24:08] que é quando eu for fazer essa pesquisa aqui,
+[24:11] que aqui vai aparecer todos eles daí.
+[24:15] É isso aqui que ele vai acontecer.
+[24:17] Isso aqui da coleta
+[24:20] tem que me aparecer todos aqui.
+[24:35] Você pode por acima de...
+[24:37] Você pode até diminuir um pouquinho aqui, amor.
+[24:41] Você diz do filtro?
+[24:43] Sim, sim.
+[25:10] É isso que você tem que fazer.
+[25:12] Não tem segredo mais nenhum.
+[25:14] E os monitorados só vão valer...
+[25:16] Eu vou estar aqui, está vendo?
+[25:18] Está aqui olhando um por um.
+[25:21] Mas eu quero pegar aqui só os
+[25:25] de 100 a 200.
+[25:27] Eu vou estar olhando todos eles aqui,
+[25:29] 100 a 200.
+[25:33] Isso aqui eu não sei porque que puxou.
+[25:35] Está aqui.
+[25:37] 100 a 200.
+[25:39] Tem dois, mas vamos supor que aqui tivesse um montão.
+[25:41] O que eu vou fazer aqui?
+[25:43] Qual que vai ser o meu trabalho?
+[25:45] Eu vou entrar nesse cara aqui.
+[25:47] Esse cara aqui,
+[25:49] se eu quero saber quem ele é,
+[25:51] que depois nós vamos fazer isso.
+[25:53] Nós vamos ter o resumo do perfil dele.
+[25:55] Mas é outra etapa.
+[25:57] Nós vamos clicar aqui no Instagram.
+[25:59] Eu vou olhar lá e vou ver quem é esse cara
+[26:01] que está crescendo
+[26:03] bem aqui.
+[26:05] Aí sim,
+[26:07] eu começo a analisar como ser humano.
+[26:09] Entendeu?
+[26:12] E a IA vai fazer isso para nós também,
+[26:14] mas depois.
+[26:16] Inicialmente nós vamos analisar.
+[26:20] Estou aqui, olhei e falei, porra,
+[26:22] esse cara aqui me interessa.
+[26:24] Esse cara tem que ficar
+[26:26] no nosso radar e ser monitorado.
+[26:28] Aí eu aperto aqui.
+[26:30] Aí esse cara
+[26:32] vai para os talentos monitorados.
+[26:34] E vai aparecer o talentos monitorado
+[26:36] por categoria.
+[26:38] Quero todas, vem todas.
+[26:40] Quero cantores,
+[26:42] vai vir só dos cantores.
+[26:44] Por quê? Porque eu ponho os cantores aqui
+[26:46] e quero só monitorar, ver o que está sendo monitorado
+[26:48] dos cantores.
+[27:10] Esse aqui também é legal.
+[27:12] Isso aqui poderia, por exemplo,
+[27:14] na tela do radar de talentos,
+[27:16] que mostra quantos tem por cada um.
+[27:18] Eu quero abrir só o palestrante,
+[27:20] ele vem aqui só o palestrante.
+[27:22] Seria muito legal, entendeu?
+[27:24] Peças de teatro, clico aqui,
+[27:26] já mostra.
+[27:28] Mas está bom assim, tá?
+[27:30] Depois a gente só muda aqui.
+[27:32] Vinícius, eu acho que isso é
+[27:51] bastante coisa para você ajustar.
+[27:58] Eu acho que a gente pode terminar
+[28:00] por aqui, tá bom?
+[28:03] E assim, eu preciso muito
+[28:05] você focado nisso.
+[28:07] Nós vamos fazer só isso,
+[28:09] eu nem vou ver o ranking e crescimentos
+[28:11] aqui, não vou nem
+[28:13] ver mapa agora, tá?
+[28:15] Porque
+[28:17] eu preciso primeiro que você
+[28:19] ajuste essas informações.
+[28:21] Aí quando você me trouxer,
+[28:23] corrigirmos, deu certo,
+[28:25] vamos para o ranking e
+[28:27] crescimento e mapa de oportunidades.
+[28:31] Eu não vou te entupir, porque senão
+[28:33] vai ficar muito confuso.
+[28:50] Tá bom?
+[29:23] Eu quero assim,
+[29:32] eu quero que você
+[29:34] mude isso,
+[29:36] arruma, ajusta tudo isso.
+[29:38] E aí você fala, Naila, pode entrar.
+[29:40] Se você quiser ver por etapas,
+[29:42] Naila, veja essa etapa que você me falou,
+[29:44] faz um resumo da nossa reunião,
+[29:46] faz um relatório
+[29:48] e me faça um...
+[29:52] A ata da reunião e me faça
+[29:54] um cronograma.
+[29:58] Naila, oh,
+[30:00] não sei se é muito difícil
+[30:02] fazer alguma coisa online
+[30:04] que eu vá acompanhando o que você já fez.
+[30:06] Aí você vai me passando ali,
+[30:12] só, o link aí para você ver.
+[30:14] Começa segunda-feira esse, esse e esse.
+[30:18] Aí terminou, você pode até falar.
+[30:22] Naila, pode olhar.
+[30:24] Aí eu vou lá, olho, vejo,
+[30:26] cara, é isso, não mexe mais nada.
+[30:28] É isso.
+[30:30] Eu vou te ajudando você
+[30:32] para não ter que fazer tudo
+[30:34] e depois eu ter que ir
+[30:36] ajustando, entendeu?
+[30:40] É mais retrabalho.
+[30:42] Então é mais só você fazer um, Naila,
+[30:44] olha lá, vê se está certo o painel.
+[30:46] É isso aqui que tem que ficar assim, assim, assado?
+[30:48] É, é só isso.
+[30:50] Vamos para o próximo, aí você já vai fazendo o outro
+[30:52] e a gente já ajusta tudo.
+[30:54] Tá bom, querido?
+[30:59] Nada. Vamos lá que nós vamos ajustar isso.
+[31:01] Nós vamos fazer com isso. Então tá bom.
+[31:04] Obrigada, querido,
+[31:09] para você também dar um abraço
+[31:11] no pessoal aí, tá bom?
+[31:13] Beijo, tchau, tchau.
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='radar-atividades-v1';
+
+const STATUS=[{k:'backlog',n:'Backlog',c:'#8a8f98'},{k:'todo',n:'A fazer',c:'#7d93f0'},{k:'doing',n:'Em andamento',c:'#1240e0'},{k:'review',n:'Aguardando validação',c:'#e0a020',pause:1},{k:'blocked',n:'Bloqueado',c:'#d4002a',pause:1},{k:'done',n:'Concluído',c:'#11804a'}];
+const SN=k=>(STATUS.find(s=>s.k===k)||STATUS[0]).n;
+const isPause=k=>!!(STATUS.find(s=>s.k===k)||{}).pause;
+const LV=['','Alto','Médio','Baixo'], LVU=['','Alta','Média','Baixa'];
+const PN={P1:'P1 Crítica',P2:'P2 Alta',P3:'P3 Média',P4:'P4 Baixa'};
+const TIPOS=['Incidente','Problema','Requisição de mudança','Requisição de serviço'];
+const TELAS=['Gestão','Filtro de faixa','Descobrir Talentos','Artistas Monitorados','Regra de negócio','Cards e Coletas','Catálogo','Fora do escopo'];
+const TCOL={'Gestão':'#8a8f98','Filtro de faixa':'#d4002a','Descobrir Talentos':'#1240e0','Artistas Monitorados':'#e0a020','Regra de negócio':'#7a3cf0','Cards e Coletas':'#0aa5a5','Catálogo':'#b5338a','Fora do escopo':'#5d6370'};
+const RESP={VC:'Vinícius',NA:'Naila'};
+const prio=t=>{const s=t.imp+t.urg;return s<=2?'P1':s===3?'P2':s===4?'P3':'P4'};
+const PL={C:[1,1],A:[1,2],M:[2,2],B:[3,3]};
+
+function seed(){
+  const E=[
+    [0,'Alinhamento de critérios','2026-12-07','2026-12-07','Sessão Naila e Vinícius'],
+    [1,'Filtro de faixa','2026-12-08','2026-12-08','Naila'],
+    [2,'Tela Descobrir Talentos enxuta','2026-12-09','2026-12-09','Naila'],
+    [3,'Ficha 360° em tela própria','2026-12-10','2026-12-10','Naila'],
+    [4,'Coletados → Confirmados → Monitorados','2026-12-11','2026-12-14','Naila'],
+    [5,'Limpeza da tela de Coletas','2026-12-15','2026-12-15','Naila'],
+    [6,'Rodada final','2026-12-16','2026-12-16','Naila (aprovação)'],
+    [7,'Depois (fora do escopo agora)','','','A definir']
+  ].map(([id,n,s,e,v])=>({id,n,s,e,v,val:'pendente'}));
+  const T=[
+    ['G1','Gestão','Requisição de serviço','A',0,'Enviar ata, cronograma e link do acompanhamento para a Naila','A Naila pediu ata da reunião, cronograma e algo online para acompanhar o andamento. Este painel é o acompanhamento; enviar o link junto com a ata.','29:42 a 30:12'],
+    ['F3','Filtro de faixa','Problema','C',0,'Definir o critério de enquadramento na faixa de seguidores','Hoje não está claro qual rede é usada (Instagram, YouTube ou outra). Camila Farani tem ~1,16 mi no Instagram e ~99,9 mil no YouTube e entra na faixa de 400 mil. Decidir: maior rede, soma, ou rede-padrão por categoria.','02:51 a 03:56'],
+    ['F4','Filtro de faixa','Requisição de serviço','A',0,'Sessão conjunta Naila e Vinícius: critério por categoria','Analisar "situação por situação" por categoria. Exemplo: Infantil deveria ficar só em 200 a 400 mil, mas faltam dados de Instagram de vários perfis.','04:54 a 05:49'],
+    ['F1','Filtro de faixa','Incidente','C',1,'Remover a opção "+100 mil" das faixas','"+100 mil" puxa todos acima de 100 mil; por isso Camila Farani aparece mesmo com a faixa 200 a 400 mil. Ao desmarcar "100 a 200 mil" ela some, como esperado.','06:02 a 07:29'],
+    ['F2','Filtro de faixa','Requisição de mudança','A',1,'Personalizado = todos; remover o item antes do "Todos"','"Personalizado" sem limites = todos, então não precisa criar botão "Todos", basta tirar o "+100 mil". Confirmar com a Naila o item exato que sai antes do "Todos".','07:11 a 07:45'],
+    ['A1','Descobrir Talentos','Incidente','A',2,'Corrigir o botão do artista (travado ou lento)','Clicar no artista na lista "Artistas Encontrados" está travado ou lento.','00:00'],
+    ['A2','Descobrir Talentos','Requisição de mudança','A',2,'Remover a Ficha 360° / "Evolução do artista" embutida','Abaixo dos filtros aparece um artista fixo (Camila Farani, Afonso Padilha) sem relação com o filtro aplicado.','00:18 a 00:57'],
+    ['A3','Descobrir Talentos','Requisição de mudança','A',2,'Tela só com filtros (em cima) e lista de artistas (embaixo)','"Mais nada nessa tela."','08:51 a 09:00'],
+    ['A5','Descobrir Talentos','Requisição de mudança','M',2,'Seletor de quantidade de resultados (5, 50, Todos) visível','Hoje aparecem só 5. A opção existe dentro de Filtros avançados; deixar mais visível ou validar com a Naila.','01:03 a 02:20'],
+    ['A6','Descobrir Talentos','Requisição de mudança','M',2,'Destacar o resumo da pesquisa','O resumo (contagem de resultados) precisa ficar mais destacado: ela "não viu na hora".','08:13 a 08:36'],
+    ['A4','Descobrir Talentos','Requisição de mudança','A',3,'Ao clicar no artista, abrir a Ficha 360° em outra tela','Abrir a Ficha 360° completa em tela própria, e não um painel na mesma página.','09:01 a 09:15'],
+    ['M1','Artistas Monitorados','Incidente','A',3,'Botão "Ficha 360°" não funciona em Artistas Monitorados','O botão não abre a ficha nessa aba.','11:02 a 11:18'],
+    ['M2','Artistas Monitorados','Requisição de mudança','A',3,'Eliminar a tela intermediária que se diz "Ficha 360°"','Essa tela não é a Ficha 360°. O conteúdo dela passa a aparecer ao abrir o 360° do artista.','11:25 a 11:51'],
+    ['M5','Artistas Monitorados','Incidente','M',3,'Estabilidade: o 360° some e volta (intermitência)','O 360° chegou a sumir e voltar durante a reunião ("bugzinho"). Verificar estabilidade e desempenho.','12:39 a 13:12'],
+    ['B1','Regra de negócio','Requisição de mudança','A',4,'Fluxo Coletados → Perfis confirmados → Monitorados','Coletados = toda a base. Confirmados = coletados que atendem ao filtro (faixa + categoria + período). Monitorados = só quem o usuário marcou com "Monitorar" após análise humana.','17:47 a 26:48'],
+    ['B2','Regra de negócio','Requisição de mudança','A',4,'Resumo da pesquisa: dados carregados, atendem, fora do filtro e motivo','Mesma lógica da versão anterior: talentos nos dados carregados, atendem aos filtros, selecionados para relatório (Top 20 ou Todos) e fora dos filtros com "Por que alguns talentos ficaram fora?".','21:36 a 24:17'],
+    ['C2','Cards e Coletas','Incidente','A',4,'Clicar em Coletas lista todas as 2.776','Hoje a lista não chega até o final.','14:33 a 15:13'],
+    ['C4','Cards e Coletas','Requisição de mudança','A',4,'Categoria selecionada propaga para os cards do topo','Ao trocar para Cantores, os cards Perfis confirmados e Monitorados mostram só cantores. "Eu mudei aqui, já tinha que mudar aqui também."','18:14 a 18:36'],
+    ['M3','Artistas Monitorados','Incidente','A',4,'Selo amarelo "Monitorado" em todos os artistas da aba','Hoje alguns aparecem sem o selo.','13:35 a 14:10'],
+    ['C1','Cards e Coletas','Requisição de mudança','A',5,'Remover indicadores sem significado da tela de Coletas','"128 indicadores", "397 indicadores", "Via API oficial direta", "Última janela sincronizada: Atual". "Essa informação precisa estar ali? Ela tem que sair."','15:24 a 16:28'],
+    ['C3','Cards e Coletas','Requisição de mudança','M',5,'Lista de coletas com uma linha só por item','Ajustar a lista para uma linha por item.','15:00'],
+    ['C5','Cards e Coletas','Requisição de mudança','A',5,'Tirar o bloco de artista específico (Alex Atala) da tela de Coletas','"Isso aqui cai fora."','20:46 a 20:54'],
+    ['M4','Artistas Monitorados','Problema','M',5,'Investigar o termo "geia" / "G-geia" na tela','Termo que a Naila não reconheceu; pode ser rótulo gerado pela IA. Saiu incerto na transcrição: confirmar na tela.','13:39 a 13:54'],
+    ['A7','Descobrir Talentos','Requisição de serviço','B',6,'Ficha 360°: avaliar incluir mais informações','"Cinco está sendo até pouco": a tela nova pode receber mais informações.','00:57 a 01:00'],
+    ['Q1','Gestão','Requisição de serviço','A',6,'Regressão das etapas 1 a 5, ajustes finos e aprovação final','Repassar o checklist de aceite inteiro com a Naila.',''],
+    ['S1','Catálogo','Requisição de serviço','B',7,'Clicar na categoria do Catálogo filtra o Radar','Ex.: clicar em Palestrantes e ver só palestrantes. "Está bom assim, depois a gente muda."','27:10 a 27:30'],
+    ['X1','Fora do escopo','Requisição de mudança','B',7,'Ranking e Crescimento','Só depois que os ajustes forem validados.','28:03 a 28:27'],
+    ['X2','Fora do escopo','Requisição de mudança','B',7,'Mapa de Oportunidades','Só depois que os ajustes forem validados.','28:03 a 28:27'],
+    ['X3','Fora do escopo','Requisição de mudança','B',7,'Resumo de perfil por IA e agente de IA','Etapa futura; a Naila já projetou o agente.','25:51 a 26:14']
+  ];
+  const SUBS={B1:['Coletados = base total, sem filtro','Confirmados = coletados que atendem ao filtro','Monitorados = só os marcados com "Monitorar"','Sem filtro: Confirmados = Coletados'],F3:['Levantar seguidores por rede de cada categoria','Propor regra (maior rede, soma ou rede-padrão)','Registrar decisão em Pontos em aberto'],B2:['Contagem "nos dados carregados"','Contagem "atendem aos filtros"','"Fora dos filtros" com motivo','Selecionados para relatório (Top 20 / Todos)'],C2:['Paginação ou rolagem até o fim','Conferir total = 2.776']};
+  const op=new Date(2026,11,7,9,0).getTime(), now=Date.now();
+  const tasks=T.map(([id,tela,tipo,p,etapa,t,d,ref])=>({id,tela,tipo,imp:PL[p][0],urg:PL[p][1],etapa,t,d,ref,status:etapa<=1?'todo':'backlog',resp:id==='F4'?'NA':'VC',sub:(SUBS[id]||[]).map(x=>({t:x,ok:false})),log:[{at:now,txt:'Criada a partir da ata de 04/12/2026'}],openedAt:etapa<=1?op:null,respondedAt:null,resolvedAt:null,pauseStart:null,pausedMs:0,due:''}));
+  const ac=[['Clicar no artista na lista responde na hora e abre a Ficha 360° em outra tela',['A1','A4']],['A tela Descobrir Talentos tem só os filtros e a lista, sem painel de artista fixo',['A2','A3']],['É possível ver 5, 50 ou todos os resultados',['A5']],['Faixa 200 a 400 mil não traz artistas fora dela (ex.: Camila Farani)',['F1','F3']],['Não existe mais a opção "+100 mil"',['F1']],['Sem filtro, Perfis confirmados = Coletados',['B1']],['Trocar a categoria atualiza os cards Confirmados e Monitorados',['C4']],['Clicar em Coletas lista todas as 2.776, uma linha por item',['C2','C3']],['O resumo mostra "atendem ao filtro", "fora do filtro" e o motivo',['B2']],['Todo artista em Monitorados tem o selo amarelo',['M3']],['O botão Ficha 360° funciona em Artistas Monitorados',['M1']],['A tela de Coletas não mostra mais "128/397 indicadores", "Via API oficial direta" nem o bloco Alex Atala',['C1','C5']]].map(([t,l],i)=>({id:i+1,t,links:l,ok:false,at:null}));
+  const pd=[['Critério da faixa de seguidores (F3): maior rede, soma ou rede-padrão por categoria?','Depende da sessão da etapa 0.',['F3','F4']],['O que exatamente deve sair "antes do Todos" [07:45]?','Fala curta, confirmar na tela.',['F2']],['Significado do termo "geia" na aba Monitorados','Confirmar na tela e com quem gerou o rótulo.',['M4']],['Formato do acompanhamento online pedido pela Naila','Proposta: este painel, com status por etapa.',['G1']]].map(([q,c,l],i)=>({id:i+1,q,c,links:l,dec:'',done:false}));
+  return {v:1,updatedAt:0,etapas:E,tasks,ac,pd,cfg:{h0:9,h1:18,sla:{P1:{r:1,s:8},P2:{r:4,s:16},P3:{r:8,s:24},P4:{r:16,s:40}}}};
+}
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+if(!S||!S.tasks)S=seed();
+const UI={view:'visao',g:'etapa',closed:{},f:{q:'',st:'',p:'',tela:'',resp:''},open:null};
+try{Object.assign(UI,JSON.parse(localStorage.getItem(KEY+'-ui')||'{}'),{open:null})}catch(e){}
+
+/* ---------- tempo e SLA ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const pd8=s=>{if(!s)return null;const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fD=ts=>{if(!ts)return '—';const d=new Date(ts);return pad(d.getDate())+'/'+pad(d.getMonth()+1)};
+const fDT=ts=>{if(!ts)return '—';const d=new Date(ts);return fD(ts)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const WD=['dom','seg','ter','qua','qui','sex','sáb'];
+function biz(a,b){a=+a;b=+b;if(!(b>a))return 0;let t=new Date(a),tot=0,g=0;const h0=S.cfg.h0,h1=S.cfg.h1;
+  while(+t<b&&g++<800){const w=t.getDay();if(w>0&&w<6){const ds=new Date(t.getFullYear(),t.getMonth(),t.getDate(),h0),de=new Date(t.getFullYear(),t.getMonth(),t.getDate(),h1);const s=Math.max(+t,+ds),e=Math.min(b,+de);if(e>s)tot+=e-s}
+  t=new Date(t.getFullYear(),t.getMonth(),t.getDate()+1)}return tot}
+const H=36e5;
+function sla(t,now=Date.now()){
+  const p=prio(t),pol=S.cfg.sla[p];
+  if(!t.openedAt)return{p,st:'na',lab:'SLA não iniciado',pct:0};
+  if(t.openedAt>now)return{p,st:'na',lab:'Inicia '+fDT(t.openedAt),pct:0,tgt:pol.s};
+  const end=t.resolvedAt||now;let paused=t.pausedMs||0;if(t.pauseStart&&!t.resolvedAt)paused+=biz(t.pauseStart,now);
+  const el=Math.max(0,biz(t.openedAt,end)-paused),tgt=pol.s*H,pct=el/tgt;
+  const rEl=t.respondedAt?biz(t.openedAt,t.respondedAt):el,rOk=rEl<=pol.r*H;
+  const left=(tgt-el)/H;
+  let st,lab;
+  if(t.resolvedAt){st=pct<=1?'met':'late';lab=pct<=1?'SLA cumprido':'Resolvido fora do SLA'}
+  else if(t.pauseStart){st='wait';lab='Pausado · '+fmtH(left)+' rest.'}
+  else if(pct>=1){st='breach';lab='Violado há '+fmtH(-left)}
+  else if(pct>=.75){st='risk';lab='Em risco · '+fmtH(left)}
+  else{st='ok';lab='No prazo · '+fmtH(left)}
+  return{p,st,lab,pct,el,tgt:pol.s,left,rEl,rOk,resp:!!t.respondedAt,rt:pol.r};
+}
+function fmtH(h){h=Math.max(0,h);if(h<1)return Math.round(h*60)+' min';return (h<10?h.toFixed(1).replace('.',','):Math.round(h))+' h úteis'}
+const dueOf=t=>{if(t.due)return new Date(pd8(t.due).setHours(18));const e=S.etapas.find(x=>x.id===t.etapa);return e&&e.e?new Date(pd8(e.e).setHours(18)):null};
+const isLate=t=>{const d=dueOf(t);return d&&t.status!=='done'&&Date.now()>+d};
+
+/* ---------- persistência ---------- */
+let undoStack=[],db=null,ref=null,writing=false,again=false,saveT=null,ro=false;
+function snap(msg){undoStack.push(JSON.stringify(S));if(undoStack.length>30)undoStack.shift();if(msg)toast(msg)}
+function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(saveT);saveT=setTimeout(push,700);render()}
+function saveUI(){try{localStorage.setItem(KEY+'-ui',JSON.stringify({view:UI.view,g:UI.g,closed:UI.closed,f:UI.f}))}catch(e){}}
+async function push(){if(!ref||ro)return;if(writing){again=true;return}writing=true;
+  try{await ref.set({json:JSON.stringify(S),at:S.updatedAt});setSync('cloud')}catch(e){if(e&&e.code==='invalid_argument'){ro=true;$('#ro').classList.add('on');setSync('ro')}else setSync('local')}
+  writing=false;if(again){again=false;push()}}
+function setSync(k){const el=$('#sync');el.className='sync '+(k==='cloud'?'cloud':k==='ro'?'ro':'local');el.querySelector('span').textContent=k==='cloud'?'Salvo na nuvem · '+fDT(S.updatedAt||Date.now()):k==='ro'?'Somente leitura':k==='off'?'Nuvem indisponível · salvo neste navegador':'Salvo neste navegador'}
+async function connect(){
+  let tries=0;while(!(window.claude&&window.claude.use)&&tries++<20)await new Promise(r=>setTimeout(r,150));
+  if(!(window.claude&&window.claude.use)){setSync('local');return}
+  try{db=await window.claude.use('db')}catch(e){db=null}
+  if(!db){setSync('local');return}
+  ref=db.doc('board/state');
+  const tm=setTimeout(()=>setSync('off'),10000);
+  try{const sn=await ref.get();clearTimeout(tm);
+    if(sn.exists){const d=sn.data();let r=null;try{r=JSON.parse(d.json)}catch(e){}
+      if(r&&r.tasks&&(r.updatedAt||0)>=(S.updatedAt||0)){S=r;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();setSync('cloud')}
+      else push()}
+    else if(S.updatedAt)push();else setSync('cloud');
+  }catch(e){clearTimeout(tm);setSync('local')}
+}
+
+/* ---------- mudanças ---------- */
+const T=id=>S.tasks.find(t=>t.id===id);
+function setStatus(t,k,quiet){const prev=t.status;if(prev===k)return;if(!quiet)snap(t.id+': '+SN(k));const now=Date.now();
+  if(k!=='backlog'&&(!t.openedAt||(t.openedAt>now&&k!=='todo')))t.openedAt=now;
+  if(t.pauseStart){t.pausedMs=(t.pausedMs||0)+biz(t.pauseStart,now);t.pauseStart=null}
+  if(isPause(k)&&k!=='done')t.pauseStart=now;
+  if(!t.respondedAt&&['doing','review','done'].includes(k))t.respondedAt=now;
+  t.resolvedAt=k==='done'?now:null;
+  t.log.unshift({at:now,txt:'Status: '+SN(prev)+' → '+SN(k)});t.status=k}
+
+/* ---------- render ---------- */
+const chipSt=k=>`<span class="chip st-${k}">${esc(SN(k))}</span>`;
+const chipP=p=>`<span class="chip ${p}" title="${esc(PN[p])}">${p}</span>`;
+const chipSla=s=>`<span class="chip sla-${s.st}">${esc(s.lab)}</span>`;
+const stSel=t=>`<select class="stsel st-${t.status}" data-st="${esc(t.id)}" aria-label="Status de ${esc(t.id)}">${STATUS.map(s=>`<option value="${s.k}"${s.k===t.status?' selected':''}>${s.n}</option>`).join('')}</select>`;
+const pctDone=a=>a.length?Math.round(a.filter(t=>t.status==='done').length/a.length*100):0;
+const inScope=()=>S.tasks.filter(t=>t.etapa!==7);
+
+function render(){
+  const n=S.tasks.length;$('#n-all').textContent=n;
+  $('#n-ac').textContent=S.ac.filter(a=>a.ok).length+'/'+S.ac.length;
+  $('#n-pd').textContent=S.pd.filter(p=>!p.done).length;
+  $('#telas').innerHTML=TELAS.map(x=>`<a href="#lista" data-tela="${esc(x)}"><i style="background:${TCOL[x]}"></i>${esc(x)}<span class="n">${S.tasks.filter(t=>t.tela===x).length}</span></a>`).join('');
+  const v=UI.view;
+  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+  $$('[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+  const titles={visao:'Visão geral',lista:'Atividades',quadro:'Quadro',cronograma:'Cronograma e etapas',sla:'SLA e prioridades (ITIL)',aceite:'Checklist de aceite',pendencias:'Pontos em aberto',ata:'Ata e regras de negócio',transcricao:'Transcrição da reunião'};
+  $('#ptitle').textContent=titles[v]||'';
+  const sc=inScope();$('#psub').textContent=`${sc.filter(t=>t.status==='done').length} de ${sc.length} atividades no escopo concluídas · início 07/12/2026 · entrega final 16/12/2026`;
+  ({visao:rVisao,lista:rLista,quadro:rQuadro,cronograma:rCrono,sla:rSla,aceite:rAceite,pendencias:rPend,transcricao:rTr}[v]||(()=>{}))();
+  if(UI.open)rDrawer();
+}
+
+function rVisao(){
+  const sc=inScope(),now=Date.now(),sl=sc.map(t=>sla(t,now));
+  const done=sc.filter(t=>t.status==='done').length,doing=sc.filter(t=>t.status==='doing').length,rev=sc.filter(t=>t.status==='review').length;
+  const br=sl.filter(s=>s.st==='breach').length,rk=sl.filter(s=>s.st==='risk').length,late=sc.filter(isLate).length;
+  const cur=S.etapas.find(e=>e.id<7&&e.val!=='aprovada')||S.etapas[6];
+  const curT=sc.filter(t=>t.etapa===cur.id);
+  const next=sc.filter(t=>t.status!=='done').sort((a,b)=>(+dueOf(a)||9e15)-(+dueOf(b)||9e15)||prio(a).localeCompare(prio(b))).slice(0,7);
+  const byS=STATUS.map(s=>({s,n:sc.filter(t=>t.status===s.k).length}));
+  $('#v-visao').innerHTML=`
+  <div class="kpis">
+    <div class="kpi grn"><b>${pctDone(sc)}%</b><span>concluído (${done} de ${sc.length})</span></div>
+    <div class="kpi blue"><b>${doing}</b><span>em andamento</span></div>
+    <div class="kpi amb"><b>${rev}</b><span>aguardando validação da Naila</span></div>
+    <div class="kpi ${br?'red':''}"><b>${br}</b><span>SLA violado · ${rk} em risco</span></div>
+    <div class="kpi ${late?'red':''}"><b>${late}</b><span>atrasadas no cronograma</span></div>
+  </div>
+  <div class="grid2">
+    <div class="panel">
+      <h3>Progresso por etapa</h3>
+      ${S.etapas.filter(e=>e.id<7).map(e=>{const a=sc.filter(t=>t.etapa===e.id),p=pctDone(a);return `<div class="prow"><span class="lab">${e.id}. ${esc(e.n)}</span><div class="bar"><i style="width:${p}%;background:${e.val==='aprovada'?'var(--grn)':'var(--blue)'}"></i></div><span class="v">${p}%</span></div>`}).join('')}
+      <h3 style="margin-top:18px">Status das atividades</h3>
+      <div class="stack">${byS.filter(x=>x.n).map(x=>`<i style="width:${x.n/sc.length*100}%;background:${x.s.c}" title="${esc(x.s.n)}: ${x.n}"></i>`).join('')}</div>
+      <div class="legend">${byS.map(x=>`<span><i style="background:${x.s.c}"></i>${esc(x.s.n)} ${x.n}</span>`).join('')}</div>
+    </div>
+    <div class="panel">
+      <h3>Etapa atual: ${cur.id}. ${esc(cur.n)}</h3>
+      <p class="muted" style="margin:0 0 10px">Entrega ${cur.e?WD[pd8(cur.e).getDay()]+' '+fD(+pd8(cur.e)):'a definir'} · validação: ${esc(cur.v)} · ${valLab(cur.val)}</p>
+      ${curT.map(t=>miniRow(t)).join('')||'<p class="muted">Sem atividades.</p>'}
+      <h3 style="margin-top:18px">Próximos prazos</h3>
+      ${next.map(t=>miniRow(t,1)).join('')}
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h3>Por tela do sistema</h3>
+      ${TELAS.filter(x=>x!=='Fora do escopo').map(x=>{const a=S.tasks.filter(t=>t.tela===x&&t.etapa!==7);if(!a.length)return '';const p=pctDone(a);return `<div class="prow"><span class="lab"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${TCOL[x]};margin-right:8px"></i>${esc(x)}</span><div class="bar"><i style="width:${p}%;background:${TCOL[x]}"></i></div><span class="v">${a.filter(t=>t.status==='done').length}/${a.length}</span></div>`}).join('')}
+    </div>
+    <div class="panel"><h3>Checklist de aceite da Naila</h3>
+      <div class="prow"><span class="lab">Itens aprovados</span><div class="bar"><i style="width:${S.ac.filter(a=>a.ok).length/S.ac.length*100}%;background:var(--grn)"></i></div><span class="v">${S.ac.filter(a=>a.ok).length}/${S.ac.length}</span></div>
+      <div class="prow"><span class="lab">Pontos em aberto resolvidos</span><div class="bar"><i style="width:${S.pd.filter(a=>a.done).length/S.pd.length*100}%;background:var(--amb)"></i></div><span class="v">${S.pd.filter(a=>a.done).length}/${S.pd.length}</span></div>
+      <p class="note">Ranking e Crescimento, Mapa de Oportunidades e IA ficam fora até a aprovação (etapa "Depois").</p>
+    </div>
+  </div>`;
+}
+const valLab=v=>({pendente:'<span class="chip st-backlog">Pendente</span>',validacao:'<span class="chip st-review">Em validação</span>',aprovada:'<span class="chip st-done">Aprovada</span>',reprovada:'<span class="chip st-blocked">Reprovada</span>'}[v]||'');
+function miniRow(t,showDue){const s=sla(t),d=dueOf(t);return `<div class="row ${t.status==='done'?'done':''}" data-open="${esc(t.id)}" style="grid-template-columns:3em minmax(0,1fr) auto auto;padding:7px 0;border-top:1px solid var(--line)"><span class="id">${esc(t.id)}</span><span class="tt">${esc(t.t)}</span>${showDue?`<span class="due ${isLate(t)?'late':''}">${d?fD(+d):'—'}</span>`:chipSt(t.status)}${chipSla(s)}</div>`}
+
+function filtered(){const f=UI.f,q=f.q.trim().toLowerCase();return S.tasks.filter(t=>(!q||(t.id+' '+t.t+' '+t.d+' '+t.tela).toLowerCase().includes(q))&&(!f.st||t.status===f.st)&&(!f.p||prio(t)===f.p)&&(!f.tela||t.tela===f.tela)&&(!f.resp||t.resp===f.resp))}
+function rLista(){
+  const f=UI.f;
+  const opt=(id,lab,arr,val)=>{$(id).innerHTML=`<option value="">${lab}</option>`+arr.map(([k,n])=>`<option value="${esc(k)}"${k===val?' selected':''}>${esc(n)}</option>`).join('')};
+  opt('#f-st','Todos os status',STATUS.map(s=>[s.k,s.n]),f.st);opt('#f-p','Todas as prioridades',Object.entries(PN),f.p);opt('#f-tela','Todas as telas',TELAS.map(x=>[x,x]),f.tela);opt('#f-resp','Todos os responsáveis',Object.entries(RESP),f.resp);
+  if($('#f-q').value!==f.q)$('#f-q').value=f.q;$('#f-g').value=UI.g;
+  const list=filtered();let groups;
+  if(UI.g==='etapa')groups=S.etapas.map(e=>({k:'e'+e.id,n:(e.id<7?e.id+'. ':'')+e.n,d:e.e?'entrega '+WD[pd8(e.e).getDay()]+' '+fD(+pd8(e.e))+' · '+e.v:e.v,a:list.filter(t=>t.etapa===e.id),extra:valLab(e.val)}));
+  else if(UI.g==='tela')groups=TELAS.map(x=>({k:'t'+x,n:x,d:'',a:list.filter(t=>t.tela===x)}));
+  else if(UI.g==='status')groups=STATUS.map(s=>({k:'s'+s.k,n:s.n,d:s.pause?'relógio do SLA pausado':'',a:list.filter(t=>t.status===s.k)}));
+  else groups=Object.keys(PN).map(p=>({k:'p'+p,n:PN[p],d:'resolução em '+S.cfg.sla[p].s+' h úteis',a:list.filter(t=>prio(t)===p)}));
+  groups=groups.filter(g=>g.a.length);
+  $('#list').innerHTML=groups.map(g=>{const p=pctDone(g.a);return `<div class="group ${UI.closed[g.k]?'closed':''}"><button class="ghead" data-g="${esc(g.k)}"><span class="chev">▾</span>${esc(g.n)} <span class="gd">${esc(g.d)}</span>${g.extra||''}<span class="gp">${g.a.length} itens<span class="bar"><i style="width:${p}%;background:var(--grn)"></i></span>${p}%</span></button><div class="rows">${g.a.map(rowH).join('')}</div></div>`}).join('')||'<div class="empty">Nenhuma atividade com esses filtros.</div>';
+}
+function rowH(t){const s=sla(t),d=dueOf(t);return `<div class="row ${t.status==='done'?'done':''}" data-open="${esc(t.id)}"><button class="ring ${t.status==='done'?'done':''}" data-done="${esc(t.id)}" aria-label="Concluir ${esc(t.id)}"></button><span class="id">${esc(t.id)}</span><span class="tt">${esc(t.t)}</span><span class="c-tela"><span class="chip" style="background:color-mix(in srgb,${TCOL[t.tela]||'#888'} 15%,transparent);color:${TCOL[t.tela]||'#888'}">${esc(t.tela)}</span></span><span class="c-st">${stSel(t)} ${chipP(prio(t))}</span><span class="c-sla">${chipSla(s)}</span><span class="c-due due ${isLate(t)?'late':''}">${d?fD(+d):'sem prazo'}</span><span class="c-av av ${esc(t.resp)}" title="${esc(RESP[t.resp]||'')}">${esc(t.resp)}</span></div>`}
+
+function rQuadro(){
+  const list=filtered();
+  $('#board').innerHTML=STATUS.map(s=>{const a=list.filter(t=>t.status===s.k);return `<div class="col" data-col="${s.k}"><div class="colh"><i style="width:10px;height:10px;border-radius:3px;background:${s.c}"></i>${esc(s.n)} <span class="n">${a.length}</span></div>${a.map(t=>{const sl=sla(t),d=dueOf(t);return `<div class="card" draggable="true" data-drag="${esc(t.id)}" data-open="${esc(t.id)}"><span class="id muted" style="font-size:12px;font-weight:600">${esc(t.id)} · ${esc(t.tela)}</span><div class="ct">${esc(t.t)}</div><div class="meta">${chipP(prio(t))}${chipSla(sl)}<span class="due ${isLate(t)?'late':''}">${d?fD(+d):''}</span><span class="av ${esc(t.resp)}" style="margin-left:auto">${esc(t.resp)}</span></div>${t.sub.length?`<div class="bar" style="margin-top:8px;height:6px"><i style="width:${t.sub.filter(x=>x.ok).length/t.sub.length*100}%;background:var(--grn)"></i></div>`:''}</div>`}).join('')}</div>`}).join('');
+}
+
+function rCrono(){
+  const E=S.etapas.filter(e=>e.id<7&&e.s&&e.e);
+  const s0=Math.min(...E.map(e=>+pd8(e.s))),s1=Math.max(...E.map(e=>+pd8(e.e)));
+  const days=[];for(let d=new Date(s0);+d<=s1&&days.length<60;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1))if(d.getDay()>0&&d.getDay()<6)days.push(+d);
+  const today=new Date();today.setHours(0,0,0,0);
+  const idx=ts=>{let i=days.findIndex(d=>d>=ts);return i<0?days.length:i};
+  const cols=`minmax(190px,1.4fr) repeat(${days.length},minmax(60px,1fr))`;
+  let g=`<div class="gt" style="grid-template-columns:${cols}"><div class="ghd" style="text-align:left;padding-left:8px">Etapa</div>${days.map(d=>`<div class="ghd ${d===+today?'today':''}">${WD[new Date(d).getDay()]} ${fD(d)}</div>`).join('')}`;
+  E.forEach(e=>{const a=S.tasks.filter(t=>t.etapa===e.id),p=pctDone(a),i0=idx(+pd8(e.s)),i1=idx(+pd8(e.e));
+    g+=`<div class="gcell"><b>${e.id}.</b> ${esc(e.n)}</div><div class="gbar ${e.val==='aprovada'?'ok':''}" style="grid-column:${i0+2}/${i1+3}"><i style="width:${p}%"></i><span>${p}% · ${a.length} itens</span></div>`;
+    for(let k=0;k<days.length;k++){if(k<i0||k>i1)g+=`<div style="grid-column:${k+2};border-bottom:1px solid var(--line)"></div>`}
+  });
+  g+='</div>';
+  const inR=+today>=days[0]&&+today<=days[days.length-1];
+  $('#v-cronograma').innerHTML=`<div class="panel gantt">${g}</div><p class="note">${inR?'Hoje marcado em vermelho no cabeçalho.':+today<days[0]?'O cronograma começa em '+fD(days[0])+'.':'Período do cronograma encerrado.'} Apenas dias úteis. Cada etapa termina com a validação da Naila antes da próxima.</p>
+  <h2>Etapas e validação</h2>
+  ${S.etapas.map(e=>{const a=S.tasks.filter(t=>t.etapa===e.id),p=pctDone(a);return `<div class="et"><div><b>${e.id<7?e.id+'. ':''}${esc(e.n)}</b> ${valLab(e.val)}<div class="muted" style="font-size:13px;margin:4px 0 8px">${a.map(t=>esc(t.id)).join(', ')} · validação: ${esc(e.v)}</div><div class="bar" style="max-width:420px"><i style="width:${p}%;background:var(--grn)"></i></div><span class="note">${a.filter(t=>t.status==='done').length} de ${a.length} concluídas</span></div>
+  <div class="acts">${e.id<7?`<label class="note">Início <input type="date" value="${esc(e.s)}" data-es="${e.id}"></label><label class="note">Entrega <input type="date" value="${esc(e.e)}" data-ee="${e.id}"></label>`:''}
+  <select data-ev="${e.id}" aria-label="Validação da etapa ${e.id}">${[['pendente','Pendente'],['validacao','Em validação (Naila, pode olhar)'],['aprovada','Aprovada pela Naila'],['reprovada','Reprovada: ajustar']].map(([k,n])=>`<option value="${k}"${k===e.val?' selected':''}>${n}</option>`).join('')}</select>
+  <button class="btn sm" data-estart="${e.id}">Iniciar etapa</button></div></div>`}).join('')}`;
+}
+
+function rSla(){
+  const now=Date.now(),c=S.cfg;
+  const rows=S.tasks.filter(t=>t.openedAt).map(t=>({t,s:sla(t,now)})).sort((a,b)=>b.s.pct-a.s.pct);
+  const cnt=k=>rows.filter(r=>r.s.st===k).length;
+  const mxc={P1:'P1',P2:'P2',P3:'P3',P4:'P4'};
+  const pr=(i,u)=>{const s=i+u;return s<=2?'P1':s===3?'P2':s===4?'P3':'P4'};
+  $('#v-sla').innerHTML=`
+  <div class="kpis">
+    <div class="kpi grn"><b>${cnt('ok')+cnt('met')}</b><span>no prazo ou cumpridos</span></div>
+    <div class="kpi amb"><b>${cnt('risk')}</b><span>em risco (≥ 75% do tempo)</span></div>
+    <div class="kpi red"><b>${cnt('breach')+cnt('late')}</b><span>violados</span></div>
+    <div class="kpi"><b>${cnt('wait')}</b><span>pausados (aguardando validação ou bloqueio)</span></div>
+    <div class="kpi"><b>${S.tasks.filter(t=>!t.openedAt).length}</b><span>no backlog, relógio parado</span></div>
+  </div>
+  <div class="grid2">
+    <div class="panel pol"><h3>Política de SLA (horas úteis)</h3>
+      <div class="scroll"><table><thead><tr><th>Prioridade</th><th class="num">Resposta</th><th class="num">Resolução</th><th>Exemplo de uso</th></tr></thead><tbody>
+      ${Object.keys(PN).map(p=>`<tr><td>${chipP(p)} ${esc(PN[p].slice(3))}</td><td class="num"><input type="number" min="0.5" step="0.5" value="${c.sla[p].r}" data-pr="${p}" aria-label="Resposta ${p}"> h</td><td class="num"><input type="number" min="1" step="1" value="${c.sla[p].s}" data-ps="${p}" aria-label="Resolução ${p}"> h</td><td class="muted">${{P1:'Filtro errado, critério da faixa',P2:'Botões quebrados, telas a remover',P3:'Ajustes de visual e destaque',P4:'Sugestões e melhorias futuras'}[p]}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="note">Horário comercial: <input type="number" min="0" max="23" value="${c.h0}" data-h="h0" aria-label="Início"> às <input type="number" min="1" max="24" value="${c.h1}" data-h="h1" aria-label="Fim"> h, de segunda a sexta. Resposta = primeira vez em "Em andamento". Resolução = "Concluído". O relógio pausa em "Aguardando validação" e "Bloqueado".</p>
+    </div>
+    <div class="panel"><h3>Matriz de prioridade ITIL: impacto × urgência</h3>
+      <div class="mx"><div class="h"></div>${[1,2,3].map(u=>`<div class="h">Urgência ${LVU[u].toLowerCase()}</div>`).join('')}
+      ${[1,2,3].map(i=>`<div class="h" style="text-align:left">Impacto ${LV[i].toLowerCase()}</div>${[1,2,3].map(u=>`<div class="${pr(i,u)}">${pr(i,u)}</div>`).join('')}`).join('')}</div>
+      <p class="note">Tipos de registro: <b>Incidente</b> (algo quebrado: botão travado, filtro errado), <b>Problema</b> (causa raiz a investigar: critério da faixa, termo "geia"), <b>Requisição de mudança</b> (alteração de tela ou regra) e <b>Requisição de serviço</b> (sessões, envio de ata, melhorias).</p>
+    </div>
+  </div>
+  <h2>Relógio de SLA por atividade</h2>
+  ${rows.length?`<div class="panel scroll"><table><thead><tr><th>ID</th><th>Atividade</th><th>P</th><th>Tipo</th><th>Aberta</th><th>Resposta</th><th>Consumo da resolução</th><th>Estado</th></tr></thead><tbody>
+  ${rows.map(({t,s})=>`<tr data-open="${esc(t.id)}" style="cursor:pointer"><td><b>${esc(t.id)}</b></td><td>${esc(t.t)}</td><td>${chipP(s.p)}</td><td class="muted">${esc(t.tipo)}</td><td class="num">${fDT(t.openedAt)}</td><td class="num">${s.st==='na'?'—':s.resp?(s.rOk?'<span style="color:var(--grn)">cumprida</span>':'<span style="color:var(--red)">fora</span>'):'meta '+s.rt+' h'}</td><td class="num"><span class="meter"><i style="width:${Math.min(100,s.pct*100)}%;background:${s.pct>=1?'var(--red)':s.pct>=.75?'var(--amb)':'var(--grn)'}"></i></span>${Math.round(s.pct*100)}% de ${s.tgt||'—'} h</td><td>${chipSla(s)}</td></tr>`).join('')}
+  </tbody></table></div>`:'<div class="empty">Nenhuma atividade com relógio iniciado.</div>'}`;
+}
+
+function rAceite(){
+  $('#v-aceite').innerHTML=`<div class="panel"><div class="prow" style="border:0"><span class="lab"><b>${S.ac.filter(a=>a.ok).length} de ${S.ac.length} itens aprovados</b></span><div class="bar"><i style="width:${S.ac.filter(a=>a.ok).length/S.ac.length*100}%;background:var(--grn)"></i></div><span class="v">${Math.round(S.ac.filter(a=>a.ok).length/S.ac.length*100)}%</span></div>
+  ${S.ac.map(a=>{const ready=a.links.every(id=>T(id)&&T(id).status==='done');return `<div class="ck ${a.ok?'ok':''}"><input type="checkbox" id="ac${a.id}" data-ac="${a.id}"${a.ok?' checked':''}><label for="ac${a.id}">${esc(a.t)}${a.ok&&a.at?` <span class="note">aprovado em ${fDT(a.at)}</span>`:''}${!a.ok&&ready?' <span class="chip st-review">pronto para a Naila testar</span>':''}</label><div class="links">${a.links.map(id=>`<button class="lk" data-open="${esc(id)}">${esc(id)} ${T(id)&&T(id).status==='done'?'✓':''}</button>`).join('')}</div></div>`}).join('')}</div>`;
+}
+function rPend(){
+  $('#v-pendencias').innerHTML=S.pd.map(p=>`<div class="panel" style="margin-bottom:12px"><div style="display:flex;gap:10px;align-items:start;flex-wrap:wrap"><h3 style="flex:1 1 300px">${p.id}. ${esc(p.q)}</h3><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-pdd="${p.id}"${p.done?' checked':''} style="width:20px;height:20px;accent-color:var(--grn)"> Resolvido</label></div><p class="muted" style="margin:0 0 8px">${esc(p.c)} · ligado a ${p.links.map(id=>`<button class="lk" data-open="${esc(id)}">${esc(id)}</button>`).join(' ')}</p><div class="fld">Decisão registrada<textarea data-pdt="${p.id}" placeholder="Ex.: vale a maior rede entre Instagram e YouTube; Infantil usa YouTube">${esc(p.dec)}</textarea></div></div>`).join('');
+}
+const TR=$('#tr-src').textContent.trim().split('\n').map(l=>{const m=l.match(/^\[(\d\d:\d\d)\]\s?(.*)$/);return m?{t:m[1],x:m[2]}:null}).filter(Boolean);
+function rTr(){const q=$('#t-q').value.trim().toLowerCase();const a=q?TR.filter(r=>r.x.toLowerCase().includes(q)):TR;
+  $('#t-n').textContent=a.length+' de '+TR.length+' falas';
+  const hl=s=>{const e=esc(s);if(!q)return e;const qe=esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return e.replace(new RegExp(qe,'gi'),m=>'<mark>'+m+'</mark>')};
+  $('#trlist').innerHTML=a.map(r=>`<div class="tr" id="t-${r.t.replace(':','')}"><time>${r.t}</time><span>${hl(r.x)}</span></div>`).join('');}
+function goTr(time){UI.view='transcricao';$('#t-q').value='';location.hash='transcricao';render();closeDrawer();
+  const m=time.match(/(\d\d):(\d\d)/);if(!m)return;const sec=+m[1]*60+ +m[2];let best=TR[0];for(const r of TR){const [a,b]=r.t.split(':').map(Number);if(a*60+b<=sec)best=r}
+  const el=document.getElementById('t-'+best.t.replace(':',''));if(el){$$('.tr.hl').forEach(x=>x.classList.remove('hl'));el.classList.add('hl');el.scrollIntoView({block:'center'})}}
+
+/* ---------- gaveta ---------- */
+function openDrawer(id){UI.open=id;$('#drawer').classList.add('on');$('#scrim').classList.add('on');rDrawer()}
+function closeDrawer(){UI.open=null;$('#drawer').classList.remove('on');$('#scrim').classList.remove('on')}
+function rDrawer(){const t=T(UI.open);if(!t){closeDrawer();return}const s=sla(t);const dr=$('#drawer');
+  const focusId=document.activeElement&&dr.contains(document.activeElement)?document.activeElement.id:null;
+  const so=(arr,val)=>arr.map(([k,n])=>`<option value="${esc(k)}"${String(k)===String(val)?' selected':''}>${esc(n)}</option>`).join('');
+  dr.innerHTML=`<div class="dhead"><span class="chip st-backlog">${esc(t.id)}</span>${chipP(s.p)}${chipSla(s)}<span style="margin-left:auto"></span><button class="btn sm" id="d-del">Excluir</button><button class="xbtn" id="d-x" aria-label="Fechar">✕</button></div>
+  <textarea class="dtitle" id="d-t" rows="2">${esc(t.t)}</textarea>
+  <div class="fgrid">
+    <label class="fld">Status<select id="d-st">${so(STATUS.map(x=>[x.k,x.n]),t.status)}</select></label>
+    <label class="fld">Responsável<select id="d-resp">${so(Object.entries(RESP),t.resp)}</select></label>
+    <label class="fld">Impacto<select id="d-imp">${so([[1,'Alto'],[2,'Médio'],[3,'Baixo']],t.imp)}</select></label>
+    <label class="fld">Urgência<select id="d-urg">${so([[1,'Alta'],[2,'Média'],[3,'Baixa']],t.urg)}</select></label>
+    <label class="fld">Tipo ITIL<select id="d-tipo">${so(TIPOS.map(x=>[x,x]),t.tipo)}</select></label>
+    <label class="fld">Tela<select id="d-tela">${so(TELAS.map(x=>[x,x]),t.tela)}</select></label>
+    <label class="fld">Etapa<select id="d-et">${so(S.etapas.map(e=>[e.id,(e.id<7?e.id+'. ':'')+e.n]),t.etapa)}</select></label>
+    <label class="fld">Prazo próprio (opcional)<input type="date" id="d-due" value="${esc(t.due)}"></label>
+  </div>
+  <div class="slabox"><div><span class="muted">Prioridade</span><b>${esc(PN[s.p])}</b>resp. ${S.cfg.sla[s.p].r} h · resol. ${S.cfg.sla[s.p].s} h</div><div><span class="muted">Aberta / respondida</span><b>${fDT(t.openedAt)}</b>${t.respondedAt?'resposta '+fDT(t.respondedAt):'sem resposta'}</div><div><span class="muted">Consumo</span><b>${Math.round((s.pct||0)*100)}%</b>prazo etapa ${dueOf(t)?fD(+dueOf(t)):'—'}</div></div>
+  <label class="fld">Descrição<textarea id="d-d">${esc(t.d)}</textarea></label>
+  ${t.ref?`<p class="note">Na reunião: <button class="lk" id="d-ref">[${esc(t.ref)}] ver na transcrição</button></p>`:''}
+  <h3 style="margin-top:16px">Subtarefas ${t.sub.length?`<span class="muted">${t.sub.filter(x=>x.ok).length}/${t.sub.length}</span>`:''}</h3>
+  <div class="subs">${t.sub.map((x,i)=>`<div class="s ${x.ok?'ok':''}"><input type="checkbox" data-si="${i}"${x.ok?' checked':''} aria-label="Concluir subtarefa"><span>${esc(x.t)}</span><button class="xbtn" data-sd="${i}" aria-label="Remover">✕</button></div>`).join('')}</div>
+  <form id="d-sf" style="display:flex;gap:8px;margin-top:6px"><input id="d-sn" class="btn" style="flex:1;font-weight:400;font-size:16px" placeholder="Nova subtarefa"><button class="btn sm">Adicionar</button></form>
+  <h3 style="margin-top:18px">Comentários e histórico</h3>
+  <form id="d-cf" style="display:flex;gap:8px"><input id="d-cn" class="btn" style="flex:1;font-weight:400;font-size:16px" placeholder="Escreva um comentário ou registro"><button class="btn sm pri">Registrar</button></form>
+  <div class="log">${t.log.map(l=>`<div><time>${fDT(l.at)}</time>${esc(l.txt)}</div>`).join('')}</div>`;
+  if(focusId&&document.getElementById(focusId))document.getElementById(focusId).focus();
+}
+
+/* ---------- modais ---------- */
+function modal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('on')}
+function copy(txt,btn){navigator.clipboard.writeText(txt).then(()=>{if(btn){const o=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=o,1500)}}).catch(()=>toast('Não foi possível copiar: selecione o texto e copie.'))}
+function msgNaila(){const e=S.etapas.find(x=>x.val==='validacao')||S.etapas.find(x=>x.id<7&&x.val!=='aprovada')||S.etapas[0];const a=S.tasks.filter(t=>t.etapa===e.id);
+  return `Naila, pode olhar: Etapa ${e.id} – ${e.n}\n\n${a.map(t=>`${t.status==='done'?'[ok]':'[  ]'} ${t.id} – ${t.t}`).join('\n')}\n\nAndamento geral: ${pctDone(inScope())}% concluído (${inScope().filter(t=>t.status==='done').length} de ${inScope().length}).\nChecklist de aceite: ${S.ac.filter(x=>x.ok).length} de ${S.ac.length} aprovados.\nPróxima etapa: ${(S.etapas.find(x=>x.id===e.id+1)||{}).n||'—'}.`}
+let tT;function toast(m){$('#tmsg').textContent=m;$('#toast').classList.add('on');clearTimeout(tT);tT=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
+
+/* ---------- eventos ---------- */
+function route(){const h=location.hash.slice(1);if(['visao','lista','quadro','cronograma','sla','aceite','pendencias','ata','transcricao'].includes(h))UI.view=h;saveUI();render();$('#side').classList.remove('on');$('#main').scrollTop=0}
+window.addEventListener('hashchange',route);
+document.addEventListener('click',e=>{
+  const el=e.target;
+  const tl=el.closest('[data-tela]');if(tl){UI.f={q:'',st:'',p:'',tela:tl.dataset.tela,resp:''};UI.view='lista';saveUI();if(location.hash!=='#lista')return;render();return}
+  const dn=el.closest('[data-done]');if(dn){e.stopPropagation();const t=T(dn.dataset.done);setStatus(t,t.status==='done'?'doing':'done');save();return}
+  if(el.closest('select,input,textarea,label'))return;
+  const g=el.closest('[data-g]');if(g){UI.closed[g.dataset.g]=!UI.closed[g.dataset.g];saveUI();rLista();return}
+  const es=el.closest('[data-estart]');if(es){const id=+es.dataset.estart;snap('Etapa '+id+' iniciada');S.tasks.filter(t=>t.etapa===id&&t.status==='backlog').forEach(t=>setStatus(t,'todo',1));save();return}
+  const op=el.closest('[data-open]');if(op&&!el.closest('#drawer')){openDrawer(op.dataset.open);return}
+  if(op&&el.closest('#drawer')){openDrawer(op.dataset.open);return}
+});
+document.addEventListener('change',e=>{const el=e.target,d=el.dataset;
+  if(d.st){setStatus(T(d.st),el.value);save()}
+  else if(d.ac){const a=S.ac.find(x=>x.id==d.ac);snap('Aceite '+a.id);a.ok=el.checked;a.at=el.checked?Date.now():null;save()}
+  else if(d.pdd){const p=S.pd.find(x=>x.id==d.pdd);snap();p.done=el.checked;save()}
+  else if(d.pdt){const p=S.pd.find(x=>x.id==d.pdt);p.dec=el.value;save()}
+  else if(d.ev){const x=S.etapas.find(y=>y.id==d.ev);snap('Etapa '+x.id+': validação');x.val=el.value;save();if(el.value==='validacao')modal(`<h3>Mensagem para a Naila</h3><textarea readonly id="m-t">${esc(msgNaila())}</textarea><div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="m-cp">Copiar mensagem</button><button class="btn" data-close>Fechar</button></div>`)}
+  else if(d.es){const x=S.etapas.find(y=>y.id==d.es);snap();x.s=el.value;save()}
+  else if(d.ee){const x=S.etapas.find(y=>y.id==d.ee);snap();x.e=el.value;save()}
+  else if(d.pr||d.ps){const p=d.pr||d.ps,v=parseFloat(el.value);if(v>0){snap();S.cfg.sla[p][d.pr?'r':'s']=v;save()}}
+  else if(d.h){const v=parseInt(el.value,10);if(v>=0&&v<=24){snap();S.cfg[d.h]=v;save()}}
+});
+$('#flt').addEventListener('input',e=>{const m={'f-q':'q','f-st':'st','f-p':'p','f-tela':'tela','f-resp':'resp'}[e.target.id];if(m){UI.f[m]=e.target.value;saveUI();rLista()}if(e.target.id==='f-g'){UI.g=e.target.value;saveUI();rLista()}});
+$('#f-clr').onclick=()=>{UI.f={q:'',st:'',p:'',tela:'',resp:''};saveUI();rLista()};
+$('#t-q').addEventListener('input',rTr);
+/* kanban */
+$('#board').addEventListener('dragstart',e=>{const c=e.target.closest('[data-drag]');if(c)e.dataTransfer.setData('text/plain',c.dataset.drag)});
+$('#board').addEventListener('dragover',e=>{const c=e.target.closest('[data-col]');if(c){e.preventDefault();$$('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')}});
+$('#board').addEventListener('dragleave',e=>{const c=e.target.closest('[data-col]');if(c&&!c.contains(e.relatedTarget))c.classList.remove('over')});
+$('#board').addEventListener('drop',e=>{const c=e.target.closest('[data-col]');if(!c)return;e.preventDefault();c.classList.remove('over');const t=T(e.dataTransfer.getData('text/plain'));if(t){setStatus(t,c.dataset.col);save()}});
+/* gaveta */
+const dr=$('#drawer');
+dr.addEventListener('change',e=>{const t=T(UI.open);if(!t)return;const id=e.target.id,v=e.target.value;
+  const m={'d-resp':'resp','d-tipo':'tipo','d-tela':'tela','d-due':'due'};
+  if(id==='d-st'){setStatus(t,v);save();return}
+  if(m[id]){snap();t.log.unshift({at:Date.now(),txt:'Campo alterado: '+id.slice(2)+' → '+v});t[m[id]]=v;save();return}
+  if(id==='d-imp'||id==='d-urg'){snap();t[id==='d-imp'?'imp':'urg']=+v;t.log.unshift({at:Date.now(),txt:'Prioridade recalculada: '+prio(t)});save();return}
+  if(id==='d-et'){snap();t.etapa=+v;save();return}
+  if(id==='d-t'&&v.trim()){snap();t.t=v.trim();save();return}
+  if(id==='d-d'){snap();t.d=v;save();return}
+  if(e.target.dataset.si!=null){const x=t.sub[+e.target.dataset.si];x.ok=e.target.checked;t.log.unshift({at:Date.now(),txt:(x.ok?'Subtarefa concluída: ':'Subtarefa reaberta: ')+x.t});save()}
+});
+dr.addEventListener('submit',e=>{e.preventDefault();const t=T(UI.open);if(!t)return;
+  if(e.target.id==='d-sf'){const v=$('#d-sn').value.trim();if(v){t.sub.push({t:v,ok:false});save();$('#d-sn')&&$('#d-sn').focus()}}
+  if(e.target.id==='d-cf'){const v=$('#d-cn').value.trim();if(v){t.log.unshift({at:Date.now(),txt:'Comentário: '+v});save()}}});
+dr.addEventListener('click',e=>{const t=T(UI.open);if(!t)return;const el=e.target;
+  if(el.id==='d-x')closeDrawer();
+  else if(el.id==='d-ref')goTr(t.ref);
+  else if(el.id==='d-del'){modal(`<h3>Excluir ${esc(t.id)}?</h3><p>${esc(t.t)}</p><p class="muted">Você pode desfazer logo em seguida.</p><div style="display:flex;gap:8px"><button class="btn pri" id="m-del" style="background:var(--red);border-color:var(--red)">Excluir</button><button class="btn" data-close>Cancelar</button></div>`)}
+  else if(el.dataset.sd!=null){snap('Subtarefa removida');t.sub.splice(+el.dataset.sd,1);save()}});
+$('#scrim').onclick=closeDrawer;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal').classList.contains('on'))$('#modal').classList.remove('on');else closeDrawer()}});
+$('#modal').addEventListener('click',e=>{const el=e.target;
+  if(el===$('#modal')||el.dataset.close!=null)$('#modal').classList.remove('on');
+  else if(el.id==='m-cp')copy($('#m-t').value,el);
+  else if(el.id==='m-del'){const id=UI.open;snap(id+' excluída');S.tasks=S.tasks.filter(t=>t.id!==id);closeDrawer();$('#modal').classList.remove('on');save()}
+  else if(el.id==='m-imp'){let r;try{r=JSON.parse($('#m-t').value)}catch(x){$('#m-err').textContent='JSON inválido.';return}if(!r||!Array.isArray(r.tasks)){$('#m-err').textContent='Formato não reconhecido.';return}snap('Backup importado');S=r;$('#modal').classList.remove('on');save()}
+  else if(el.id==='m-reset'){snap('Painel restaurado para o conteúdo da ata');S=seed();$('#modal').classList.remove('on');save()}});
+$('#tundo').onclick=()=>{const p=undoStack.pop();if(p){S=JSON.parse(p);save();toast('Desfeito')}$('#toast').classList.remove('on')};
+$('#b-new').onclick=()=>{snap('Nova atividade');let n=1;while(T('N'+n))n++;const cur=(S.etapas.find(e=>e.id<7&&e.val!=='aprovada')||S.etapas[0]).id;S.tasks.push({id:'N'+n,tela:'Gestão',tipo:'Requisição de mudança',imp:2,urg:2,etapa:cur,t:'Nova atividade',d:'',ref:'',status:'todo',resp:'VC',sub:[],log:[{at:Date.now(),txt:'Criada'}],openedAt:Date.now(),respondedAt:null,resolvedAt:null,pauseStart:null,pausedMs:0,due:''});save();openDrawer('N'+n);const ti=$('#d-t');if(ti){ti.focus();ti.select()}};
+$('#b-menu').onclick=()=>$('#side').classList.toggle('on');
+$('#b-msg').onclick=()=>modal(`<h3>Mensagem para a Naila</h3><p class="muted">Texto pronto para colar no WhatsApp ou e-mail, junto com o link deste painel.</p><textarea readonly id="m-t">${esc(msgNaila())}</textarea><div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="m-cp">Copiar mensagem</button><button class="btn" data-close>Fechar</button></div>`);
+$('#b-bkp').onclick=()=>modal(`<h3>Backup e importação</h3><p class="muted">Copie o JSON para guardar uma cópia. Para restaurar, cole um backup e clique em Importar.</p><textarea id="m-t">${esc(JSON.stringify(S))}</textarea><p id="m-err" style="color:var(--red)"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="m-cp">Copiar backup</button><button class="btn" id="m-imp">Importar o texto colado</button><button class="btn" id="m-reset">Restaurar conteúdo original da ata</button><button class="btn" data-close>Fechar</button></div>`);
+$('#rawrep').textContent=$('#rep-src').textContent.trim();
+$('#b-cprep').onclick=e=>copy($('#rep-src').textContent.trim(),e.target);
+$('#b-cptr').onclick=e=>copy($('#tr-src').textContent.trim(),e.target);
+setInterval(()=>{if(['visao','lista','quadro','sla'].includes(UI.view)&&!document.activeElement.closest?.('#drawer,select,input,textarea'))render()},60000);
+
+route();
+connect();
+}
+</script>
+</body>
+</html>
