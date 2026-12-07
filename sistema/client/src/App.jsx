@@ -25,7 +25,7 @@ function useHash() {
 }
 
 export default function App() {
-  const { S, conn, toast, setToast, act, undo, error, feed } = useApp();
+  const { phase, health, S, conn, toast, setToast, act, undo, error, feed, logout } = useApp();
   const { view, arg } = useHash();
   const [openId, setOpenId] = useState(null);
   const [modal, setModal] = useState(null);
@@ -66,7 +66,8 @@ export default function App() {
     return () => removeEventListener('keydown', onKey);
   });
 
-  if (error && !S) return <div className="boot"><h1>Servidor indisponível</h1><p className="muted">{error}</p><p>Inicie o servidor com <code>npm run dev</code> ou <code>npm start</code> na pasta <code>sistema</code>.</p></div>;
+  if (phase === 'login') return <LoginGate />;
+  if ((phase === 'error' || error) && !S) return <div className="boot"><h1>Servidor indisponível</h1><p className="muted">{error}</p><p>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <>Inicie o servidor com <code>npm run dev</code> ou <code>npm start</code> na pasta <code>sistema</code>.</>}</p><button className="btn" onClick={() => location.reload()}>Tentar de novo</button></div>;
   if (!S) return <div className="boot"><div className="logo big">DA</div><p className="muted">Carregando o painel…</p></div>;
   if (!user) return <UserGate onDone={n => { setUser(n); setUserState(n); }} />;
 
@@ -110,12 +111,13 @@ export default function App() {
         </nav>
         <div className="sidefoot">
           <div className={'sync ' + (conn === 'live' ? 'cloud' : 'local')}>
-            <i /><span>{conn === 'live' ? `Ao vivo · salvo no servidor · ${fDT(S.updatedAt)}` : conn === 'connecting' ? 'Conectando…' : 'Reconectando ao servidor…'}</span>
+            <i /><span>{conn === 'live' ? `Ao vivo · salvo ${health?.realtime === 'poll' ? 'na nuvem' : 'no servidor'} · ${fDT(S.updatedAt)}` : conn === 'connecting' ? 'Conectando…' : 'Reconectando ao servidor…'}</span>
           </div>
           <div className="me">
             <span className="feed-av">{user.slice(0, 2).toUpperCase()}</span>
             <span>{user}</span>
             <button className="lk" onClick={() => { setUser(''); setUserState(''); }}>trocar</button>
+            {health?.authRequired && <button className="lk" onClick={logout}>sair</button>}
           </div>
           <button className="sbtn" onClick={() => showMsg(msgNaila(S))}>Mensagem para a Naila</button>
           <button className="sbtn" onClick={() => setModal({ kind: 'backup' })}>Backup e importação</button>
@@ -173,6 +175,31 @@ function Pct({ pct }) {
   return null;
 }
 
+function LoginGate() {
+  const { login } = useApp();
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async e => {
+    e.preventDefault();
+    if (!pw) return;
+    setBusy(true); setErr('');
+    try { await login(pw); } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <div className="boot">
+      <div className="logo big">DA</div>
+      <h1>Developer Attack Vinicius</h1>
+      <p className="muted">Painel dos ajustes do Radar de Talentos. Digite a senha da equipe para entrar.</p>
+      <form onSubmit={submit} className="who">
+        <input className="btn inp" type="password" autoFocus value={pw} onChange={e => setPw(e.target.value)} placeholder="Senha de acesso" aria-label="Senha de acesso" autoComplete="current-password" />
+        <button className="btn pri" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+      </form>
+      {err && <p style={{ color: 'var(--red)', margin: 0 }}>{err}</p>}
+    </div>
+  );
+}
+
 function UserGate({ onDone }) {
   const [n, setN] = useState('');
   return (
@@ -218,7 +245,7 @@ function Modal({ modal, close }) {
   const importIt = async () => {
     let r;
     try { r = JSON.parse(txt); } catch { setErr('JSON inválido.'); return; }
-    try { await act(() => api.importState(r), 'Backup importado'); close(); } catch (e) { setErr(e.message); }
+    try { await act(() => api.importState(r), 'Backup importado', { rethrow: true }); close(); } catch (e) { setErr(e.message); }
   };
   const readFile = file => file && file.text().then(setTxt);
 

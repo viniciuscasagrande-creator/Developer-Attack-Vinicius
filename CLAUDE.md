@@ -16,11 +16,14 @@ Este repositório é o **painel de acompanhamento**, não o código do Radar de 
 
 Reimplementação do painel com servidor próprio. Detalhes em [sistema/README.md](sistema/README.md).
 
-- Stack: Express 5 + `node:sqlite` (Node ≥ 22.13, sem dependência nativa) · React 19 + Vite 7 · JavaScript (sem TypeScript).
+- Stack: Express 5 · banco SQLite (`node:sqlite`, local) **ou** Postgres (`pg`, quando há `DATABASE_URL`) · React 19 + Vite 7 · JavaScript (sem TypeScript).
+- `server/src/db.js` dá a mesma interface assíncrona aos dois bancos (`all/get/run/exec/tx`, marcador `?`). SQL novo precisa rodar nos dois: os testes rodam em SQLite e em PGlite.
+- Web: Vercel (`sistema/api/index.js` + `sistema/vercel.json`, Root Directory = `sistema`) + Neon Postgres. Na Vercel não há SSE: o cliente consulta `/api/health` a cada 3 s. `APP_PASSWORD` é obrigatória lá. Guia: `sistema/DEPLOY-VERCEL.md`.
 - Regras de negócio (status, prioridade, horas úteis, SLA, transição de status) ficam **só** em `sistema/shared/domain.js`, usado pelo servidor e pelo React (alias `@shared`). Não duplicar essa lógica.
-- Toda escrita passa por `Store.mutate()` em `server/src/store.js`: snapshot para desfazer → transação → evento no feed → transmissão em tempo real (SSE em `/api/events`).
+- Toda escrita passa por `Store.mutate()` em `server/src/store.js`: snapshot para desfazer → transação → evento no feed. A revisão é o id do último evento (vale com várias instâncias).
 - Comandos (em `sistema/`): `npm run dev` (Vite 5173 + API 5518), `npm run build && npm start` (produção, porta 5518), `npm test`.
-- Dados iniciais em `server/seed/`, gerados do `index.html` por `npm run seed:extract`. O banco fica em `server/data/painel.db` (fora do git).
+- Dados iniciais em `server/seed/`, gerados do `index.html` por `npm run seed:extract`. O banco local fica em `server/data/painel.db` (fora do git).
+- Repositórios: GitHub `origin` (ligado à Vercel) e GitLab `gitlab`. Enviar para os dois.
 - Depois de mudar o servidor, rodar `npm test`; depois de mudar o React, rodar `npm run build`.
 
 ## Versão publicada

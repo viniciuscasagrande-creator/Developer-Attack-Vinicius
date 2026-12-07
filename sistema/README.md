@@ -3,7 +3,8 @@
 Versão completa do painel de atividades do **Radar de Talentos**, com servidor próprio e banco de dados.
 Tudo o que o painel HTML faz, e mais:
 
-- **Tempo real**: quando alguém muda algo, todos os navegadores abertos atualizam na hora, com aviso de quem mudou.
+- **Tempo real**: quando alguém muda algo, todos os navegadores abertos atualizam, com aviso de quem mudou (na hora no servidor local; em até 3 s na Vercel).
+- **Pronto para a web**: Vercel + Neon Postgres, com senha de acesso para a equipe.
 - **Atividade da equipe**: feed com cada mudança, quem fez e quando, filtrável por pessoa.
 - **Burndown** do escopo, com previsão de término no ritmo atual.
 - **Desfazer no servidor**: as últimas 60 mudanças podem ser desfeitas, por qualquer usuário.
@@ -14,7 +15,9 @@ Tudo o que o painel HTML faz, e mais:
 
 ## Rodar
 
-Precisa do **Node.js 22.13 ou mais novo** (o banco usa o SQLite que já vem no Node, sem instalar nada).
+Precisa do **Node.js 22.13 ou mais novo**. Localmente o banco é o SQLite que já vem no Node, sem instalar nada. Com `DATABASE_URL` definida, o sistema usa Postgres.
+
+**Publicar na web (Vercel + Neon Postgres):** veja [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md).
 
 ```bash
 cd sistema
@@ -31,20 +34,22 @@ npm run dev       # React em http://localhost:5173, API em http://localhost:5518
 
 Testes do servidor: `npm test`.
 
-Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`. Variáveis: `PORT` (padrão 5518), `HOST` (padrão 0.0.0.0) e `DB_FILE` (padrão `server/data/painel.db`).
+Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`. Variáveis: `PORT` (padrão 5518), `HOST` (padrão 0.0.0.0), `DB_FILE` (padrão `server/data/painel.db`), `APP_PASSWORD` e `DATABASE_URL`.
 
-> Não há login: quem acessa o endereço pode editar. Antes de expor na internet, coloque o servidor atrás de um acesso autenticado.
+> **Senha de acesso:** defina `APP_PASSWORD` para exigir senha (obrigatória na Vercel). Sem ela, quem acessa o endereço pode editar. Veja `.env.example`.
 
 ## Estrutura
 
 | Pasta | O que é |
 |---|---|
 | `shared/domain.js` | Regras de negócio usadas pelo servidor e pelo React: status, prioridade ITIL, horas úteis, relógio de SLA. |
-| `server/src/db.js` | Abre o SQLite e cria as tabelas. |
+| `server/src/db.js` | Banco: SQLite local ou Postgres (`DATABASE_URL`), mesma interface; cria as tabelas. |
+| `server/src/auth.js` | Senha da equipe (`APP_PASSWORD`) e sessão em cookie assinado. |
+| `api/index.js` · `vercel.json` | Entrada e configuração da Vercel (função serverless + arquivos estáticos). |
 | `server/src/store.js` | Todas as operações (status, subtarefas, comentários, etapas, aceite, SLA, desfazer, importar). |
 | `server/src/app.js` | API REST em `/api` e eventos em tempo real em `/api/events`. |
 | `server/seed/` | Conteúdo inicial: atividades, ata e transcrição, extraídos do `../index.html`. |
-| `server/test/` | Testes (`node --test`). |
+| `server/test/` | Testes (`node --test`), rodam em SQLite e em Postgres (PGlite). |
 | `client/src/` | React: `App.jsx` (layout, atalhos, paleta), `Drawer.jsx` (detalhe da atividade), `views/` (uma tela por arquivo). |
 | `scripts/extract-seed.mjs` | Gera `server/seed/` a partir do `../index.html` (`npm run seed:extract`). |
 
@@ -60,7 +65,9 @@ Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`
 |---|---|---|
 | GET | `/api/state` | Estado completo |
 | GET | `/api/feed?limit=80` | Últimas mudanças |
-| GET | `/api/events` | Tempo real (Server-Sent Events) |
+| GET | `/api/health` | Revisão atual, modo de tempo real e estado do login (aberta) |
+| POST | `/api/login` · `/api/logout` | `{password}` → cookie de sessão (abertas) |
+| GET | `/api/events` | Tempo real (Server-Sent Events; só no servidor local) |
 | GET | `/api/docs/ata`, `/api/docs/transcricao` | Documentos |
 | POST | `/api/tasks` | Nova atividade |
 | PATCH / DELETE | `/api/tasks/:id` | Editar / excluir |

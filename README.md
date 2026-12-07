@@ -16,8 +16,8 @@ O projeto tem duas versões:
 Precisa do [Node.js](https://nodejs.org) 22.13 ou mais novo.
 
 ```bash
-git clone https://gitlab.com/ViniciusMurray/developer-attack-vinicius.git
-cd developer-attack-vinicius/sistema
+git clone https://github.com/viniciuscasagrande-creator/Developer-Attack-Vinicius.git
+cd Developer-Attack-Vinicius/sistema
 npm install
 npm run build
 npm start
@@ -45,7 +45,11 @@ Para desenvolver com recarga automática: `npm run dev`, que abre em http://loca
 - **Desfazer** as últimas 60 mudanças, **exportar CSV** e fazer **backup/importação em JSON**.
 - **Mensagem para a Naila**: gera o texto "Naila, pode olhar" da etapa atual.
 
-> Não há login: quem acessa o endereço pode editar. Use no seu computador ou na rede local; para expor na internet, coloque um acesso autenticado na frente.
+## Publicar na web
+
+O sistema está pronto para a **Vercel** com banco **Neon Postgres** e senha de acesso para a equipe. O passo a passo está em [sistema/DEPLOY-VERCEL.md](sistema/DEPLOY-VERCEL.md).
+
+> Localmente, sem `APP_PASSWORD`, quem acessa o endereço pode editar. Na Vercel a senha é obrigatória.
 
 ## Cronograma
 
