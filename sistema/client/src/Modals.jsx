@@ -29,10 +29,38 @@ export function Modals({ modal, close, setModal }) {
         {modal.kind === 'list' && <ListSettings lid={modal.lid} close={close} />}
         {modal.kind === 'password' && <PasswordBox close={close} />}
         {modal.kind === 'backup' && <BackupBox close={close} setModal={setModal} />}
+        {modal.kind === 'email' && <EmailBox close={close} />}
         {modal.kind === 'request' && <RequestBox lid={modal.lid} close={close} />}
         {modal.kind === 'decide' && <DecideBox r={modal.r} accept={modal.accept} close={close} />}
       </div>
     </div>
+  );
+}
+
+/** Liga/desliga o aviso das notificações por e-mail para a própria pessoa. */
+function EmailBox({ close }) {
+  const { S, act } = useApp();
+  const u = S.users.find(x => x.id === S.me?.id) || {};
+  const [email, setEmail] = useState(u.email || '');
+  const [on, setOn] = useState(u.notifyEmail ?? true);
+  const valid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const save = async e => {
+    e.preventDefault();
+    if (on && !valid) return;
+    close();
+    await act(() => api.notifyEmail({ on, email: email.trim() || undefined }), on ? 'Notificações por e-mail ligadas' : 'Notificações por e-mail desligadas', { undoable: false });
+  };
+  return (
+    <form onSubmit={save} className="mgrid">
+      <h3>Notificações por e-mail</h3>
+      <p className="muted" style={{ margin: 0 }}>Cada notificação do sino (solicitações, comentários, menções, atribuições e mudanças de status) também chega no seu e-mail, com um botão para abrir no sistema.</p>
+      <label className="fld"><span>Seu e-mail</span><input className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="voce@empresa.com.br" /></label>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
+        <input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} style={{ width: 18, height: 18 }} />
+        <span>Enviar as notificações para este e-mail</span>
+      </label>
+      <div className="mrow"><button type="button" className="btn" onClick={close}>Cancelar</button><button className="btn pri" disabled={on && !valid}>Salvar</button></div>
+    </form>
   );
 }
 

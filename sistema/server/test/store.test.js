@@ -375,6 +375,31 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('notificações por e-mail: só para quem ativou, com link da tarefa', async () => {
+    const sent = [];
+    const s = await Store.open(await ENGINES.sqlite(), { mailer: m => { sent.push(m); } });
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const adm = { 'x-user': encodeURIComponent('Vinícius') }, nai = { 'x-user': 'Naila' };
+      await fetch(`${base}/requests`, json('POST', { title: 'Antes de ativar' }, nai));
+      assert.equal(sent.length, 0);
+      assert.equal((await fetch(`${base}/me/notify-email`, json('POST', { on: true, email: 'nao-e-email' }, adm))).status, 400);
+      assert.equal((await fetch(`${base}/me/notify-email`, json('POST', { on: true, email: 'vini@exemplo.com' }, adm))).status, 200);
+      await fetch(`${base}/requests`, json('POST', { title: 'Exportar em Excel' }, nai));
+      await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'oi @Vinícius' }, nai));
+      assert.equal(sent.length, 2);
+      assert.equal(sent[0].to, 'vini@exemplo.com');
+      assert.match(sent[0].subject, /Solicitação: Naila solicitou uma tarefa: Exportar em Excel/);
+      assert.match(sent[1].html, /#\/t\/A1/);
+      const S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(S.users.find(u => u.id === 1).notifyEmail, true);
+      await fetch(`${base}/me/notify-email`, json('POST', { on: false }, adm));
+      await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'de novo @Vinícius' }, nai));
+      assert.equal(sent.length, 2);
+    } finally { server.close(); }
+  });
+
   test('na Vercel sem APP_PASSWORD o sistema não abre', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const server = await listen(createApp(() => s, { realtime: 'poll', env: { VERCEL: '1' } }));

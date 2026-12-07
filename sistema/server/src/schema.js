@@ -3,14 +3,14 @@
 import { readSeed } from './db.js';
 import { RADAR_STATUSES, TCOL } from '../../shared/domain.js';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const T = dialect => {
   const ID = dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
   return [
     `CREATE TABLE IF NOT EXISTS cfg (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS users (id ${ID}, name TEXT NOT NULL, email TEXT UNIQUE, pass_hash TEXT, role TEXT NOT NULL DEFAULT 'member',
-      color TEXT, active INTEGER NOT NULL DEFAULT 1, created_at BIGINT, invite_only INTEGER NOT NULL DEFAULT 0)`,
+      color TEXT, active INTEGER NOT NULL DEFAULT 1, created_at BIGINT, invite_only INTEGER NOT NULL DEFAULT 0, notify_email INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, user_id BIGINT NOT NULL, created_at BIGINT, expires_at BIGINT)`,
     `CREATE TABLE IF NOT EXISTS spaces (id ${ID}, name TEXT NOT NULL, color TEXT, pos INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS folders (id ${ID}, space_id BIGINT NOT NULL, name TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0)`,
@@ -123,7 +123,8 @@ export async function migrate(db, store) {
 
     // v2 → v3: pessoa que só entra pela própria conta (convite), nunca pela senha da equipe.
     // v3 → v4: solicitações de tarefa (quem só visualiza pede; o administrador aceita ou recusa).
-    if (version === 2 || version === 3) {
+    // v4 → v5: notificações também por e-mail (users.notify_email).
+    if (version >= 2 && version <= 4) {
       await t.exec(`CREATE TABLE IF NOT EXISTS requests (id ${db.dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT'}, title TEXT NOT NULL,
         body TEXT NOT NULL DEFAULT '', list_id BIGINT, requester_id BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reply TEXT, task_id TEXT,
         created_at BIGINT NOT NULL, decided_at BIGINT, decided_by TEXT)`);
@@ -131,6 +132,7 @@ export async function migrate(db, store) {
         ? (await t.all("SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'users'")).map(r => r.name)
         : (await t.all('PRAGMA table_info(users)')).map(r => r.name);
       if (!has3.includes('invite_only')) await t.exec('ALTER TABLE users ADD COLUMN invite_only INTEGER NOT NULL DEFAULT 0');
+      if (!has3.includes('notify_email')) await t.exec('ALTER TABLE users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 0');
       await t.run('INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', ['schema', String(SCHEMA_VERSION)]);
       return;
     }

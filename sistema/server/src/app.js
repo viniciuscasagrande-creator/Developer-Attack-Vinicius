@@ -1,6 +1,7 @@
 // API REST + tempo real.
 // Tempo real: SSE (/api/events) quando o servidor é um processo único; na Vercel (várias instâncias)
 // o navegador consulta /api/health a cada poucos segundos e recarrega quando a revisão muda.
+import { mailConfigured } from './mail.js';
 import express from 'express';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -195,6 +196,17 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.post('/users', h(async (req, res, store) => ok(res, store, { id: await store.createUser(req.body || {}, who(req)) }), A));
   api.patch('/users/:id', h(async (req, res, store) => { await store.updateUser(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, A));
   api.post('/users/:id/invite', h(async (req, res, store) => res.json({ ok: true, token: await store.createInvite(+req.params.id, who(req)) }), A));
+  // Cada pessoa liga/desliga o próprio aviso por e-mail (e informa o e-mail, se ainda não tiver).
+  api.post('/me/notify-email', h(async (req, res, store) => {
+    if (!req.actor.id) throw new HttpError(400, 'Escolha quem você é para configurar.');
+    const body = { notifyEmail: !!req.body?.on };
+    if (req.body?.email !== undefined) body.email = req.body.email;
+    const cur = await store.db.get('SELECT email FROM users WHERE id = ?', [req.actor.id]);
+    if (body.notifyEmail && !(body.email || cur?.email)) throw new HttpError(400, 'Informe um e-mail.');
+    if (body.email !== undefined && body.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(body.email).trim())) throw new HttpError(400, 'Informe um e-mail válido.');
+    await store.updateUser(req.actor.id, body, who(req));
+    await ok(res, store, { mail: mailConfigured() });
+  }));
   api.post('/me/password', h(async (req, res, store) => {
     if (!req.actor.personal) throw new HttpError(400, 'Entre com a sua conta para trocar a senha.');
     const u = await store.db.get('SELECT pass_hash FROM users WHERE id = ?', [req.actor.id]);

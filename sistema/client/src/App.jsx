@@ -93,6 +93,11 @@ export default function App() {
     if (l && ['guest', 'viewer'].includes(S.me?.role) && (!location.hash || location.hash === '#' || location.hash === '#/home')) go(`l/${l.id}/visao`);
   }, [S]);
 
+  // Link de e-mail: #/t/<id> abre a tarefa.
+  useEffect(() => {
+    if (S && route.kind === 't' && route.a) { setOpenId(route.a); go('home'); }
+  }, [S, route]);
+
   useEffect(() => {
     if (S && route.kind === 'legacy-tr') {
       const tr = S.pages.find(p => /transcri/i.test(p.title));
@@ -333,6 +338,7 @@ function MeMenu({ me, personal, health, logout, switchUser, setModal }) {
           <hr />
           {!personal && <button className="opt" onClick={() => { setA(null); switchUser(); }}><I n="user" />Trocar de pessoa</button>}
           {personal && <button className="opt" onClick={() => { setA(null); setModal({ kind: 'password' }); }}><I n="key" />Trocar minha senha</button>}
+          {me?.id && <button className="opt" onClick={() => { setA(null); setModal({ kind: 'email' }); }}><I n="bell" />Notificações por e-mail<span className="note" style={{ marginLeft: 'auto' }}>{u.notifyEmail ? 'ligadas' : 'desligadas'}</span></button>}
           <button className="opt" onClick={() => { setA(null); setModal({ kind: 'backup' }); }}><I n="download" />Backup e importação</button>
           {health?.authRequired && <><hr /><button className="opt danger" onClick={() => { setA(null); logout(); }}><I n="logout" />Sair</button></>}
         </Pop>

@@ -70,6 +70,7 @@ export const api = {
   createUser: b => call('POST', '/users', b),
   updateUser: (id, b) => call('PATCH', '/users/' + id, b),
   inviteLink: id => call('POST', `/users/${id}/invite`),
+  notifyEmail: b => call('POST', '/me/notify-email', b),
   changePassword: b => call('POST', '/me/password', b),
 
   undo: () => call('POST', '/undo'),

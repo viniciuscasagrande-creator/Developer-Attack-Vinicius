@@ -1,6 +1,7 @@
 // Camada de dados (SQLite ou Postgres, mesma lógica) — v2, estilo ClickUp:
 // espaços → pastas → listas (status próprios), tarefas completas, pessoas, notificações, páginas.
 // Toda mudança passa por mutate(): snapshot (desfazer) → transação → evento no feed. rev = id do último evento.
+import { sendMail, notificationMail } from './mail.js';
 import {
   applyStatus, prio, statusOf, statusesOf, TIPOS, VAL, OUT_OF_SCOPE, PRIO_IMPURG, DEFAULT_STATUSES, RADAR_STATUSES, currentStage,
 } from '../../shared/domain.js';
@@ -24,10 +25,10 @@ const str = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 const int = v => (v === null || v === undefined || v === '' ? null : Number.isFinite(+v) ? Math.trunc(+v) : null);
 
 export class Store {
-  constructor(db) { this.db = db; this.listeners = new Set(); }
+  constructor(db, { mailer = sendMail } = {}) { this.db = db; this.listeners = new Set(); this.mailer = mailer; }
 
-  static async open(db) {
-    const s = new Store(db);
+  static async open(db, opts) {
+    const s = new Store(db, opts);
     await migrate(db, s);
     return s;
   }
@@ -61,7 +62,7 @@ export class Store {
       q.all('SELECT * FROM ac ORDER BY id'),
       q.all('SELECT * FROM pd ORDER BY id'),
       q.all('SELECT id, space_id, title, updated_at, updated_by, pos FROM pages ORDER BY pos, id'),
-      q.all('SELECT id, name, email, role, color, active, pass_hash, invite_only FROM users ORDER BY id'),
+      q.all('SELECT id, name, email, role, color, active, pass_hash, invite_only, notify_email FROM users ORDER BY id'),
       this.cfg(q),
       this.meta(q),
     ]);
@@ -69,7 +70,7 @@ export class Store {
     const gS = group(subs), gL = group(logs), gA = group(asg), gT = group(ttags), gF = group(fvals), gD = group(deps), gTi = group(times), gAt = group(atts);
     const out = {
       v: 2, ...meta,
-      users: users.map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, color: u.color, active: !!u.active, hasLogin: !!u.pass_hash, inviteOnly: !!u.invite_only })),
+      users: users.map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, color: u.color, active: !!u.active, hasLogin: !!u.pass_hash, inviteOnly: !!u.invite_only, notifyEmail: !!u.notify_email })),
       spaces: spaces.map(s => ({ id: s.id, name: s.name, color: s.color, pos: s.pos })),
       folders: folders.map(f => ({ id: f.id, space_id: f.space_id, name: f.name, pos: f.pos })),
       lists: lists.map(l => ({ id: l.id, space_id: l.space_id, folder_id: l.folder_id, name: l.name, pos: l.pos, statuses: JSON.parse(l.statuses), kind: l.kind, settings: JSON.parse(l.settings || '{}') })),
@@ -209,6 +210,7 @@ export class Store {
 
   async mutate(label, author, fn, { kind = 'edit', taskId = null, snapshot = true } = {}) {
     const ev = await this.db.tx(async t => {
+      const notifBefore = (await t.get('SELECT COALESCE(MAX(id), 0) AS m FROM notifications')).m;
       if (snapshot) {
         const S = await this.getState(t);
         delete S.users; delete S.pages;
@@ -218,9 +220,10 @@ export class Store {
       const result = await fn(t);
       const at = Date.now();
       const row = await t.get('INSERT INTO events (at, author, kind, task_id, txt) VALUES (?, ?, ?, ?, ?) RETURNING id', [at, n(author), kind, n(taskId), label]);
-      return { result, rev: row.id + 1, at };
+      return { result, rev: row.id + 1, at, notifBefore };
     });
     this.emit({ rev: ev.rev, at: ev.at, author, kind, taskId, txt: label });
+    await this.mailNotifications(ev.notifBefore);
     return ev.result;
   }
   emit(ev) { for (const l of this.listeners) l(ev); }
@@ -234,6 +237,18 @@ export class Store {
       start_date = ?, due = ?, recur = ?, opened_at = ?, responded_at = ?, resolved_at = ?, pause_start = ?, paused_ms = ? WHERE id = ?`, [
       x.list_id, n(x.parent_id), n(x.tela), n(x.tipo), x.imp, x.urg, x.etapa ?? null, x.t, x.d, x.ref, x.status, n(x.resp), x.start || '', x.due || '',
       x.recur ? JSON.stringify(x.recur) : null, n(x.openedAt), n(x.respondedAt), n(x.resolvedAt), n(x.pauseStart), x.pausedMs || 0, x.id]);
+  }
+
+  /** Envia por e-mail as notificações criadas depois de `after`, para quem ativou. Falha de envio não desfaz nada. */
+  async mailNotifications(after) {
+    if (!this.mailer) return;
+    let rows;
+    try {
+      rows = await this.db.all(`SELECT n.id, n.kind, n.task_id, n.txt, n.actor, u.email FROM notifications n JOIN users u ON u.id = n.user_id
+        WHERE n.id > ? AND u.notify_email = 1 AND u.active = 1 AND u.email IS NOT NULL ORDER BY n.id`, [after]);
+    } catch { return; }
+    await Promise.all(rows.map(r => Promise.resolve(this.mailer(notificationMail(r, r.email)))
+      .catch(e => console.error('e-mail não enviado:', e.message))));
   }
 
   /** Notifica responsáveis (menos quem fez) e mencionados. */
@@ -883,7 +898,7 @@ export class Store {
   }
   async updateUser(id, body, author) {
     const u = await this.db.get('SELECT * FROM users WHERE id = ?', [id]); if (!u) throw notFound('Pessoa não encontrada.');
-    const next = { name: u.name, email: u.email, role: u.role, active: u.active, invite_only: u.invite_only || 0 };
+    const next = { name: u.name, email: u.email, role: u.role, active: u.active, invite_only: u.invite_only || 0, notify_email: u.notify_email || 0 };
     if (body.name !== undefined && str(body.name, 60)) {
       const nm = str(body.name, 60);
       if (nm !== u.name && (await this.db.get('SELECT id FROM users WHERE name = ?', [nm]))) throw bad('Já existe alguém com esse nome.');
@@ -896,13 +911,14 @@ export class Store {
     }
     if (body.role !== undefined && ROLES.includes(body.role)) next.role = body.role;
     if (body.inviteOnly !== undefined) next.invite_only = body.inviteOnly ? 1 : 0;
+    if (body.notifyEmail !== undefined) next.notify_email = body.notifyEmail ? 1 : 0;
     if (body.active !== undefined) next.active = body.active ? 1 : 0;
     if (u.role === 'admin' && (next.role !== 'admin' || !next.active)) {
       const admins = (await this.db.get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND active = 1")).c;
       if (admins <= 1) throw bad('Precisa existir pelo menos um administrador ativo.');
     }
     await this.mutate(`Pessoa atualizada: ${next.name}`, author, async q => {
-      await q.run('UPDATE users SET name = ?, email = ?, role = ?, active = ?, invite_only = ? WHERE id = ?', [next.name, next.email, next.role, next.active, next.invite_only, id]);
+      await q.run('UPDATE users SET name = ?, email = ?, role = ?, active = ?, invite_only = ?, notify_email = ? WHERE id = ?', [next.name, next.email, next.role, next.active, next.invite_only, next.notify_email, id]);
       if (next.name !== u.name) await q.run('UPDATE logs SET author = ? WHERE author = ?', [next.name, u.name]);
     }, { kind: 'people', snapshot: false });
   }
