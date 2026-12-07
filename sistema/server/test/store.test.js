@@ -264,7 +264,7 @@ for (const [name, open] of Object.entries(ENGINES)) {
         r = await fetch(`${base}/pages/${S.pages[0].id}`);
         assert.match((await r.json()).body, /Radar de Talentos/);
         assert.equal((await fetch(`${base}/users`, json('POST', { name: 'X' }, naila))).status, 403);
-        r = await fetch(`${base}/users`, json('POST', { name: 'Convidado', role: 'guest' }, { 'x-user': encodeURIComponent('Vinícius') }));
+        r = await fetch(`${base}/users`, json('POST', { name: 'Convidado', role: 'guest', spaces: [1] }, { 'x-user': encodeURIComponent('Vinícius') }));
         assert.equal(r.status, 200);
         assert.equal((await fetch(`${base}/tasks`, json('POST', { t: 'x' }, { 'x-user': 'Convidado' }))).status, 403);
         assert.equal((await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'pode?' }, { 'x-user': 'Convidado' }))).status, 200);
@@ -397,6 +397,43 @@ describe('acesso (modo Vercel)', () => {
       await fetch(`${base}/me/notify-email`, json('POST', { on: false }, adm));
       await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'de novo @Vinícius' }, nai));
       assert.equal(sent.length, 2);
+    } finally { server.close(); }
+  });
+
+  test('convidado só vê os projetos liberados', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const adm = { 'x-user': encodeURIComponent('Vinícius') };
+      // Projeto secreto do Vinícius, com tarefa e página.
+      const sp2 = (await (await fetch(`${base}/spaces`, json('POST', { name: 'Projeto X' }, adm))).json()).id;
+      let SA = await (await fetch(`${base}/state`, { headers: adm })).json();
+      const l2 = SA.lists.find(l => l.space_id === sp2).id;
+      const t2 = (await (await fetch(`${base}/tasks`, json('POST', { t: 'Segredo', list_id: l2 }, adm))).json()).id;
+      const p2 = (await (await fetch(`${base}/pages`, json('POST', { space_id: sp2, title: 'Doc secreto' }, adm))).json()).id;
+      // Convidada nova, liberada só no Radar (espaço 1).
+      const ana = (await (await fetch(`${base}/users`, json('POST', { name: 'Ana', role: 'viewer', email: 'ana@x.com', spaces: [1] }, adm))).json()).id;
+      const h = { 'x-user': 'Ana' };
+      SA = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.deepEqual(SA.access[ana], [1]);
+      assert.equal(SA.users.find(u => u.id === ana).inviteOnly, true);
+      let SN = await (await fetch(`${base}/state`, { headers: h })).json();
+      assert.deepEqual(SN.spaces.map(x => x.id), [1]);
+      assert.ok(!SN.tasks.some(t => t.id === t2));
+      assert.ok(SN.tasks.some(t => t.id === 'A1'));
+      assert.ok(!SN.pages.some(p => p.id === p2));
+      assert.equal(SN.users.find(u => u.name === 'Vinícius').email, '');
+      assert.equal(SN.access, undefined);
+      assert.equal((await fetch(`${base}/pages/${p2}`, { headers: h })).status, 404);
+      assert.equal((await fetch(`${base}/requests`, json('POST', { title: 'x', list_id: l2 }, h))).status, 404);
+      assert.ok(!(await (await fetch(`${base}/feed`, { headers: h })).json()).some(e => /Segredo|Projeto X/.test(e.txt)));
+      assert.equal((await fetch(`${base}/export`, { headers: h })).status, 403);
+      // Liberando o Projeto X, passa a ver.
+      await fetch(`${base}/users/${ana}/spaces`, json('PUT', { spaces: [1, sp2] }, adm));
+      SN = await (await fetch(`${base}/state`, { headers: h })).json();
+      assert.ok(SN.tasks.some(t => t.id === t2));
+      assert.equal((await fetch(`${base}/pages/${p2}`, { headers: h })).status, 200);
     } finally { server.close(); }
   });
 

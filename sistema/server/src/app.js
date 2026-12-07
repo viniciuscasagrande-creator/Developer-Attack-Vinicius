@@ -126,10 +126,11 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
 
   api.get('/me', h(async (req, res) => res.json({ id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal })));
   api.get('/state', h(async (req, res, store) => res.json({ ...(await store.getState(store.db, { forUser: req.actor.id, role: req.actor.role })), me: { id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal } })));
-  api.get('/feed', h(async (req, res, store) => res.json(await store.feed(Math.min(500, parseInt(req.query.limit, 10) || 80)))));
-  api.get('/pages/:id', h(async (req, res, store) => res.json(await store.page(+req.params.id))));
+  api.get('/feed', h(async (req, res, store) => res.json(await store.feed(Math.min(500, parseInt(req.query.limit, 10) || 80), req.actor))));
+  api.get('/pages/:id', h(async (req, res, store) => { const p = await store.page(+req.params.id); await store.assertSpace(req.actor, p.space_id); res.json(p); }));
   api.get('/attachments/:id', h(async (req, res, store) => {
     const a = await store.attachment(+req.params.id);
+    await store.assertTask(req.actor, a.task_id);
     const safe = a.name.replace(/[^\w.\- ]/g, '_');
     res.set({ 'Content-Type': a.mime || 'application/octet-stream', 'Content-Disposition': `${req.query.dl ? 'attachment' : 'inline'}; filename="${safe}"`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" });
     res.send(Buffer.from(a.data, 'base64'));
@@ -178,7 +179,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.post('/tasks/:id/subtasks', h(async (req, res, store) => { await store.addSub(req.params.id, req.body?.t, who(req)); await ok(res, store); }, M));
   api.patch('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.toggleSub(req.params.id, +req.params.sid, !!req.body?.ok, who(req)); await ok(res, store); }, M));
   api.delete('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.deleteSub(req.params.id, +req.params.sid, who(req)); await ok(res, store); }, M));
-  api.post('/tasks/:id/comments', h(async (req, res, store) => { await store.comment(req.params.id, req.body?.txt, who(req)); await ok(res, store); }, 'guest'));
+  api.post('/tasks/:id/comments', h(async (req, res, store) => { await store.assertTask(req.actor, req.params.id); await store.comment(req.params.id, req.body?.txt, who(req)); await ok(res, store); }, 'guest'));
 
   // etapas, aceite, pendências, SLA
   api.patch('/lists/:lid/stages/:num', h(async (req, res, store) => { await store.updateEtapa(+req.params.num, req.body || {}, who(req), +req.params.lid); await ok(res, store); }, M));
@@ -217,11 +218,12 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   }));
 
   api.post('/undo', h(async (req, res, store) => ok(res, store, { label: await store.undo(who(req)) }), M));
+  api.put('/users/:id/spaces', h(async (req, res, store) => { await store.setSpaceMembers(+req.params.id, req.body?.spaces, who(req)); await ok(res, store); }, A));
   api.get('/export', h(async (_req, res, store) => {
     res.set('Content-Disposition', `attachment; filename="painel-backup-${new Date().toISOString().slice(0, 10)}.json"`);
     const S = await store.getState(); delete S.users;
     res.json(S);
-  }));
+  }, M));
   api.post('/import', h(async (req, res, store) => { await store.importState(req.body, who(req)); await ok(res, store); }, A));
   api.post('/reset', h(async (req, res, store) => { await store.reset(who(req)); await ok(res, store); }, A));
 
@@ -230,7 +232,9 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
       res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.flushHeaders();
       res.write(`event: hello\ndata: ${JSON.stringify(await store.meta())}\n\n`);
-      const off = store.subscribe(ev => res.write(`event: change\ndata: ${JSON.stringify(ev)}\n\n`));
+      // Convidado recebe só o aviso de mudança (sem o texto, que pode ser de outro projeto).
+      const restricted = ['guest', 'viewer'].includes(req.actor.role);
+      const off = store.subscribe(ev => res.write(`event: change\ndata: ${JSON.stringify(restricted ? { rev: ev.rev, at: ev.at } : ev)}\n\n`));
       const ping = setInterval(() => res.write(': ping\n\n'), 25000);
       req.on('close', () => { off(); clearInterval(ping); });
     }));

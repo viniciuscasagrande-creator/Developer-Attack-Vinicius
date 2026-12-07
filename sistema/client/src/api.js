@@ -68,6 +68,7 @@ export const api = {
   markRead: ids => call('POST', '/notifications/read', { ids }),
 
   createUser: b => call('POST', '/users', b),
+  setUserSpaces: (id, spaces) => call('PUT', `/users/${id}/spaces`, { spaces }),
   updateUser: (id, b) => call('PATCH', '/users/' + id, b),
   inviteLink: id => call('POST', `/users/${id}/invite`),
   notifyEmail: b => call('POST', '/me/notify-email', b),

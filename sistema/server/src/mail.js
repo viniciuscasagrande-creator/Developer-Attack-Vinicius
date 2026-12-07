@@ -41,7 +41,7 @@ export function notificationMail(n, to) {
   const text = `${n.txt}\n\n${n.actor ? `Por: ${n.actor}\n` : ''}Abrir: ${link}\n\nVocê recebe este e-mail porque ativou as notificações por e-mail no Developer Attack.`;
   const html = `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1d1f24">
   <div style="font-weight:800;font-size:18px;margin-bottom:4px">Developer Attack</div>
-  <div style="color:#6b7080;font-size:13px;margin-bottom:20px">Acompanhamento do Radar de Talentos</div>
+  <div style="color:#6b7080;font-size:13px;margin-bottom:20px">Central de atividades</div>
   <div style="border:1px solid #e4e6eb;border-radius:12px;padding:18px">
     <div style="font-size:12px;color:#7b68ee;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(kind)}${n.task_id ? ' · ' + esc(n.task_id) : ''}</div>
     <div style="font-size:15px;margin:8px 0 14px;line-height:1.45">${esc(n.txt)}</div>

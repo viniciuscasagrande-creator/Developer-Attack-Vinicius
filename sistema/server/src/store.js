@@ -10,6 +10,7 @@ import { migrate, upgradeState, userColor } from './schema.js';
 const n = v => (v === undefined ? null : v);
 const MAX_SNAPSHOTS = 40;
 const ROLES = ['admin', 'member', 'guest', 'viewer'];
+export const RESTRICTED = ['guest', 'viewer']; // só veem os espaços liberados (space_members)
 const MAX_FILE = 4 * 1024 * 1024;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -98,6 +99,21 @@ export class Store {
       pd: pd.map(p => ({ id: p.id, list_id: p.list_id, q: p.q, c: p.c, links: JSON.parse(p.links), dec: p.dec, done: !!p.done })),
       cfg,
     };
+    if (RESTRICTED.includes(role)) {
+      // Convidado: só os projetos liberados para ele, sem e-mail dos outros.
+      const sp = await this.allowedSpaces({ id: forUser, role });
+      const ls = new Set(out.lists.filter(l => sp.has(+l.space_id)).map(l => l.id));
+      out.spaces = out.spaces.filter(s => sp.has(+s.id));
+      out.folders = out.folders.filter(f => sp.has(+f.space_id));
+      out.lists = out.lists.filter(l => ls.has(l.id));
+      out.tags = out.tags.filter(t => sp.has(+t.space_id));
+      out.pages = out.pages.filter(p => sp.has(+p.space_id));
+      for (const k of ['stages', 'fields', 'views', 'ac', 'pd', 'tasks']) out[k] = out[k].filter(x => ls.has(x.list_id));
+      out.users = out.users.map(u => (u.id === forUser ? u : { ...u, email: '' }));
+    } else if (forUser) {
+      out.access = {};
+      for (const r of await q.all('SELECT space_id, user_id FROM space_members')) (out.access[r.user_id] ||= []).push(+r.space_id);
+    }
     if (forUser) {
       out.notifications = (await q.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 200', [forUser]))
         .map(x => ({ id: x.id, at: x.at, kind: x.kind, task_id: x.task_id, txt: x.txt, actor: x.actor, read: !!x.read }));
@@ -134,7 +150,39 @@ export class Store {
     };
   }
 
-  async feed(limit = 80) { return this.db.all('SELECT * FROM events ORDER BY id DESC LIMIT ?', [limit]); }
+  async feed(limit = 80, user = null) {
+    const allowed = await this.allowedSpaces(user);
+    if (!allowed) return this.db.all('SELECT * FROM events ORDER BY id DESC LIMIT ?', [limit]);
+    // Convidado: só eventos de tarefas dos projetos liberados.
+    const rows = await this.db.all('SELECT e.*, l.space_id FROM events e JOIN tasks t ON t.id = e.task_id JOIN lists l ON l.id = t.list_id ORDER BY e.id DESC LIMIT ?', [limit * 4]);
+    return rows.filter(r => allowed.has(r.space_id)).slice(0, limit).map(({ space_id, ...e }) => e);
+  }
+
+  // ======================= acesso por projeto =======================
+  /** Espaços que a pessoa pode ver: null = todos (administrador e membro). */
+  async allowedSpaces(user) {
+    if (!user || !RESTRICTED.includes(user.role)) return null;
+    if (!user.id) return new Set();
+    return new Set((await this.db.all('SELECT space_id FROM space_members WHERE user_id = ?', [user.id])).map(r => +r.space_id));
+  }
+  async assertSpace(user, spaceId) {
+    const allowed = await this.allowedSpaces(user);
+    if (allowed && !allowed.has(+spaceId)) throw notFound('Não encontrado.');
+  }
+  async assertTask(user, taskId) {
+    const allowed = await this.allowedSpaces(user);
+    if (!allowed) return;
+    const r = await this.db.get('SELECT l.space_id FROM tasks t JOIN lists l ON l.id = t.list_id WHERE t.id = ?', [String(taskId)]);
+    if (!r || !allowed.has(+r.space_id)) throw notFound('Tarefa não encontrada.');
+  }
+  async setSpaceMembers(userId, spaceIds, author) {
+    const u = await this.db.get('SELECT name FROM users WHERE id = ?', [int(userId)]); if (!u) throw notFound('Pessoa não encontrada.');
+    const ids = [...new Set((Array.isArray(spaceIds) ? spaceIds : []).map(Number).filter(Number.isFinite))];
+    await this.mutate(`Projetos de ${u.name} atualizados`, author, async q => {
+      await q.run('DELETE FROM space_members WHERE user_id = ?', [int(userId)]);
+      for (const s of ids) if (await q.get('SELECT id FROM spaces WHERE id = ?', [s])) await q.run('INSERT INTO space_members (space_id, user_id) VALUES (?, ?)', [s, int(userId)]);
+    }, { kind: 'edit', snapshot: false });
+  }
   async page(id) { const p = await this.db.get('SELECT * FROM pages WHERE id = ?', [id]); if (!p) throw notFound('Página não encontrada.'); return p; }
   async attachment(id) { const a = await this.db.get('SELECT * FROM attachments WHERE id = ?', [id]); if (!a) throw notFound('Anexo não encontrado.'); return a; }
 
@@ -851,7 +899,8 @@ export class Store {
     if (!requester?.id) throw bad('Entre com a sua conta para solicitar.');
     const title = str(body.title, 300); if (!title) throw bad('Descreva a tarefa que você quer pedir.');
     const listId = int(body.list_id);
-    const list = listId ? await this.db.get('SELECT id FROM lists WHERE id = ?', [listId]) : null;
+    const list = listId ? await this.db.get('SELECT id, space_id FROM lists WHERE id = ?', [listId]) : null;
+    if (list) await this.assertSpace(requester, list.space_id);
     let id;
     await this.mutate(`Solicitação: ${title}`, requester.name, async q => {
       id = (await q.get('INSERT INTO requests (title, body, list_id, requester_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
@@ -892,7 +941,9 @@ export class Store {
     const count = (await this.db.get('SELECT COUNT(*) AS c FROM users')).c;
     let id;
     await this.mutate(`Pessoa adicionada: ${name}`, author, async q => {
-      id = (await q.get('INSERT INTO users (name, email, role, color, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id', [name, email, role, userColor(count), Date.now()])).id;
+      id = (await q.get('INSERT INTO users (name, email, role, color, created_at, invite_only) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        [name, email, role, userColor(count), Date.now(), RESTRICTED.includes(role) ? 1 : 0])).id;
+      for (const s of (Array.isArray(body.spaces) ? body.spaces : []).map(Number)) if (await q.get('SELECT id FROM spaces WHERE id = ?', [s])) await q.run('INSERT INTO space_members (space_id, user_id) VALUES (?, ?)', [s, id]);
     }, { kind: 'people', snapshot: false });
     return id;
   }

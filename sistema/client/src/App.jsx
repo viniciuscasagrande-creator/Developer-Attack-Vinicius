@@ -89,7 +89,7 @@ export default function App() {
   useEffect(() => {
     if (!S || landed.current) return;
     landed.current = true;
-    const l = S.lists.find(x => x.kind === 'radar');
+    const l = S.lists.find(x => x.kind === 'radar') || S.lists[0];
     if (l && ['guest', 'viewer'].includes(S.me?.role) && (!location.hash || location.hash === '#' || location.hash === '#/home')) go(`l/${l.id}/visao`);
   }, [S]);
 
@@ -123,7 +123,7 @@ export default function App() {
   const unread = (S.notifications || []).filter(n => !n.read).length;
   const isAdmin = me?.role === 'admin';
   const guest = ['guest', 'viewer'].includes(me?.role);
-  const radarL = S.lists.find(x => x.kind === 'radar');
+  const radarL = S.lists.find(x => x.kind === 'radar') || (guest ? S.lists[0] : null);
   const toggle = k => setExpanded(x => ({ ...x, [k]: !(x[k] ?? true) }));
   const isOpen = k => expanded[k] ?? true;
   const running = S.tasks.find(t => t.time.some(e => !e.end && e.user_id === me?.id));
