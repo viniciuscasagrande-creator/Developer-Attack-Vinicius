@@ -1,57 +1,51 @@
 # Developer Attack Vinicius
 
-Painel de atividades no estilo ClickUp para os ajustes do **Radar de Talentos** combinados na reunião de 04/12/2026 com a Naila. Tem SLA no padrão ITIL, etapas com validação, kanban, cronograma, checklist de aceite, ata e transcrição.
+Painel de acompanhamento dos ajustes do **Radar de Talentos**, combinados na reunião de 04/12/2026 entre a Naila (validação e produto) e o Vinícius (desenvolvimento).
 
-## Como abrir
+São 29 atividades em 7 etapas, de 07/12 a 16/12/2026. Cada atividade tem SLA no padrão ITIL, e cada etapa só termina com a validação da Naila.
 
-1. Dê dois cliques em `Developer Attack Vinicius.code-workspace`. O VS Code abre o projeto.
-2. Se o VS Code sugerir extensões recomendadas, aceite (Live Server e Prettier).
-3. Rode o painel por um destes caminhos:
-   - **Ctrl+Shift+B**: inicia o servidor local em http://localhost:5517/index.html
-   - **Terminal → Executar Tarefa → "Abrir painel no navegador"**: sobe o servidor e abre o navegador
-   - Com o Live Server: botão direito em `index.html` → **Open with Live Server**
+O projeto tem duas versões:
 
-O servidor usa Python (`python -m http.server 5517`). Para parar, feche o terminal da tarefa.
+| Versão | Onde | Para quê |
+|---|---|---|
+| **Sistema** (Node.js + React + SQLite) | [`sistema/`](sistema/) | Versão principal: servidor próprio, banco de dados, tempo real entre navegadores |
+| **Painel HTML** (arquivo único) | [`index.html`](index.html) · [versão publicada](https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc) | Versão leve, abre direto no navegador |
 
-## Versão publicada (com salvamento na nuvem)
+## Início rápido
 
-https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc
-
-Atalho: tarefa **"Abrir painel publicado (claude.ai)"**.
-
-- Na **versão publicada**, as mudanças ficam salvas na nuvem e aparecem em qualquer computador.
-- Na **versão local** (localhost), as mudanças ficam só no navegador daquele computador.
-- Para levar dados de uma versão para a outra, use **Backup e importação** no rodapé do menu: copie numa versão e importe na outra.
-
-## Arquivos
-
-| Arquivo | O que é |
-|---|---|
-| `index.html` | O painel inteiro (HTML, CSS e JavaScript num arquivo só). Atividades iniciais, relatório e transcrição estão embutidos. |
-| `Developer Attack Vinicius.code-workspace` | Workspace do VS Code com configurações e tarefas. |
-| `README.md` | Este guia. |
-| `CLAUDE.md` | Contexto do projeto que o Claude Code lê ao iniciar nesta pasta. |
-| `sistema/` | **Versão Node.js + React + SQLite** do painel, com tempo real, feed da equipe, burndown e Ctrl+K. Ver [sistema/README.md](sistema/README.md). |
-
-## Sistema Node.js + React
+Precisa do [Node.js](https://nodejs.org) 22.13 ou mais novo.
 
 ```bash
-cd sistema
+git clone https://gitlab.com/ViniciusMurray/developer-attack-vinicius.git
+cd developer-attack-vinicius/sistema
 npm install
 npm run build
-npm start        # http://localhost:5518
+npm start
 ```
 
-No VS Code: **Terminal → Executar Tarefa → "Sistema: compilar e iniciar (produção)"**, ou "Sistema: desenvolvimento" para editar com recarga automática.
+Abra **http://localhost:5518**, escolha quem você é (Vinícius ou Naila) e pronto. Na primeira execução o banco é preenchido com o conteúdo da ata.
 
-## Onde editar no `index.html`
+Para desenvolver com recarga automática: `npm run dev`, que abre em http://localhost:5173. Para rodar os testes: `npm test`.
 
-- **Atividades iniciais**: função `seed()`, lista `T` (ID, tela, tipo ITIL, prioridade C/A/M/B, etapa, título, descrição, tempo na reunião).
-- **Etapas e datas**: lista `E` dentro de `seed()`.
-- **Prazos de SLA**: `cfg.sla` no fim de `seed()`. Também dá para editar pela aba SLA do painel.
-- **Relatório e transcrição**: blocos `<script type="text/plain" id="rep-src">` e `id="tr-src"`.
+## O que o sistema faz
 
-Se você mudar o `seed()`, o painel já salvo não muda sozinho. Use **Backup e importação → Restaurar conteúdo original da ata** para carregar o novo conteúdo. Isso apaga o andamento registrado, então faça um backup antes.
+- **Visão geral**: % concluído, itens em andamento, itens aguardando a Naila, SLAs violados, atrasos, progresso por etapa e por tela, e burndown com previsão de término.
+- **Lista e Quadro (kanban)**: filtros, agrupamento por etapa, tela, status ou prioridade, e cartões que se arrastam entre colunas.
+- **Cronograma**: gráfico de Gantt em dias úteis. Cada etapa tem datas editáveis e uma validação (Pendente, Em validação, Aprovada ou Reprovada).
+- **SLA ITIL**:
+  - prioridade P1 a P4 pela matriz impacto × urgência;
+  - prazos de resposta e resolução em horas úteis, editáveis;
+  - o relógio pausa em "Aguardando validação" e "Bloqueado".
+- **Detalhe da atividade**: subtarefas, comentários, histórico com autor e link para o trecho da reunião.
+- **Checklist de aceite** (12 itens) e **pontos em aberto**, com registro de cada decisão.
+- **Ata e transcrição**: o relatório completo, em que cada `[mm:ss]` leva ao trecho da transcrição, que também tem busca.
+- **Tempo real**: uma mudança feita por alguém aparece na hora em todos os navegadores abertos.
+- **Atividade da equipe**: feed com quem mudou o quê e quando.
+- **Ctrl+K** abre a busca por atividades, telas e ações. `N` cria uma atividade e `/` vai para a busca.
+- **Desfazer** as últimas 60 mudanças, **exportar CSV** e fazer **backup/importação em JSON**.
+- **Mensagem para a Naila**: gera o texto "Naila, pode olhar" da etapa atual.
+
+> Não há login: quem acessa o endereço pode editar. Use no seu computador ou na rede local; para expor na internet, coloque um acesso autenticado na frente.
 
 ## Cronograma
 
@@ -64,3 +58,46 @@ Se você mudar o `seed()`, o painel já salvo não muda sozinho. Use **Backup e 
 | 4. Coletados → Confirmados → Monitorados | B1, B2, C2, C4, M3 | seg 14/12 |
 | 5. Limpeza da tela de Coletas | C1, C3, C5, M4 | ter 15/12 |
 | 6. Rodada final | A7, Q1 | qua 16/12 |
+| Depois | S1, Ranking e Crescimento, Mapa de Oportunidades, IA | a definir |
+
+## Estrutura do repositório
+
+```
+├── sistema/                    Node.js + React + SQLite (ver sistema/README.md)
+│   ├── shared/domain.js        regras de negócio: status, prioridade ITIL, horas úteis, SLA
+│   ├── server/                 API Express, banco SQLite, testes, dados iniciais (seed/)
+│   └── client/                 React + Vite (uma tela por arquivo em src/views/)
+├── index.html                  painel HTML em arquivo único
+├── CLAUDE.md                   contexto do projeto para o Claude Code
+└── Developer Attack Vinicius.code-workspace   workspace do VS Code com tarefas prontas
+```
+
+Detalhes da API, das variáveis de ambiente e do banco estão em [sistema/README.md](sistema/README.md).
+
+## VS Code
+
+Abra `Developer Attack Vinicius.code-workspace` e use **Terminal → Executar Tarefa**:
+
+| Tarefa | O que faz |
+|---|---|
+| Sistema: instalar dependências | `npm install` |
+| Sistema: desenvolvimento (React + API) | `npm run dev` |
+| Sistema: compilar e iniciar (produção) | `npm run build` + `npm start` |
+| Sistema: testes | `npm test` |
+| Abrir painel no navegador | serve o `index.html` em http://localhost:5517 |
+
+## Painel HTML
+
+O `index.html` funciona sozinho, sem instalar nada: abra pela tarefa do VS Code ou rode `python -m http.server 5517`.
+
+- Rodando no computador, as mudanças ficam salvas no navegador.
+- Na [versão publicada](https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc), as mudanças ficam salvas na nuvem.
+- Para migrar o andamento para o sistema, use **Backup e importação**: copie o JSON no painel HTML e importe no sistema.
+
+Para editar o conteúdo inicial do painel HTML:
+- as atividades ficam na função `seed()`, lista `T`;
+- as etapas ficam na lista `E`;
+- os prazos de SLA ficam em `cfg.sla`;
+- o relatório e a transcrição ficam nos blocos `rep-src` e `tr-src`.
+
+Depois de alterar o `index.html`, rode `npm run seed:extract` em `sistema/` para levar as mudanças ao sistema.
