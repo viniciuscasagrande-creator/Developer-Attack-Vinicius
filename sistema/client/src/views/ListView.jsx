@@ -21,7 +21,7 @@ export default function ListView({ l, tasks, f, open, guest }) {
   else if (g === 'p') groups = PRIOS.map(p => ({ k: p.k, label: <span className="pill" style={{ background: p.c }}><I n="flag" size={12} />{p.n}</span>, a: tasks.filter(t => prio(t) === p.k), create: { priority: p.k }, sub: l.settings.sla ? `resolução em ${S.cfg.sla[p.k].s} h úteis` : '' }));
   else if (g === 'tag') groups = [...tagsOfSpace(S, l.space_id).map(t => ({ k: 't' + t.id, label: <Tag g={t} />, a: tasks.filter(x => x.tags.includes(t.id)) })), { k: 't0', label: <b>Sem tag</b>, a: tasks.filter(x => !x.tags.length) }];
   else if (g === 'etapa') groups = [...etapasOf(S, l.id).map(e => ({
-    k: 'e' + e.id, label: <><span className="pill soft" style={{ '--c': e.id === OUT_OF_SCOPE ? '#8a8f98' : '#7b68ee' }}>{e.id < OUT_OF_SCOPE ? 'Etapa ' + e.id : 'Depois'}</span><b>{e.n}</b><ValChip v={e.val} /></>,
+    k: 'e' + e.id, label: <><span className="pill soft" style={{ '--c': e.id === OUT_OF_SCOPE ? '#8a8f98' : '#1d7bff' }}>{e.id < OUT_OF_SCOPE ? 'Etapa ' + e.id : 'Depois'}</span><b>{e.n}</b><ValChip v={e.val} /></>,
     sub: e.e ? `entrega ${WD[parseDay(e.e).getDay()]} ${fD(+parseDay(e.e))}` : '', a: tasks.filter(t => t.etapa === e.id), create: { etapa: e.id },
   })), { k: 'e-', label: <b>Sem etapa</b>, a: tasks.filter(t => t.etapa == null) }];
   else groups = [{ k: 'all', label: <b>Todas as tarefas</b>, a: tasks }];

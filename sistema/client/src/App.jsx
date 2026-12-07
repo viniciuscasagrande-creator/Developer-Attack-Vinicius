@@ -81,7 +81,7 @@ export default function App() {
     const l = S.lists.find(x => x.kind === 'radar') || S.lists[0];
     const sc = l ? inScope(tasksOfList(S, l.id)) : [];
     const un = (S.notifications || []).filter(n => !n.read).length;
-    document.title = `${un ? `(${un > 99 ? '99+' : un}) ` : ''}${pctDone(sc)}% · Developer Attack`;
+    document.title = `${un ? `(${un > 99 ? '99+' : un}) ` : ''}${pctDone(sc)}% · Developer-Attack-Vinicius`;
   }, [S]);
 
   // Quem só visualiza abre direto na Visão geral do Radar.
@@ -110,14 +110,14 @@ export default function App() {
   if ((phase === 'error' || error) && !S) {
     return (
       <div className="boot">
-        <div className="mark" style={{ animation: 'none' }}>DA</div>
+        <div className="mark logo" style={{ animation: 'none' }}><img src="/brand/shield-192.png" alt="" /></div>
         <h2>Servidor indisponível</h2><p className="muted" style={{ maxWidth: 460 }}>{error}</p>
         <p className="note" style={{ maxWidth: 460 }}>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <ServerHint error={error} />}</p>
         <button className="btn pri" onClick={() => location.reload()}>Tentar de novo</button>
       </div>
     );
   }
-  if (!S) return <div className="boot"><div className="mark">DA</div><p className="muted">Carregando o espaço de trabalho…</p></div>;
+  if (!S) return <div className="boot"><div className="mark logo"><img src="/brand/shield-192.png" alt="" /></div><p className="muted">Carregando o espaço de trabalho…</p></div>;
   if (!personal && (!user || !S.users.some(u => u.name === user))) return <UserGate onDone={n => { setUser(n); setUserState(n); location.reload(); }} />;
 
   const unread = (S.notifications || []).filter(n => !n.read).length;
@@ -170,7 +170,7 @@ export default function App() {
   return (
     <div className={'app ' + (sideOpen ? 'side-open' : '')}>
       <nav className="rail" aria-label="Atalhos">
-        <div className="mark" title="Developer Attack">DA</div>
+        <div className="mark logo" title="Developer-Attack-Vinicius"><img src="/brand/shield-64.png" alt="Developer-Attack-Vinicius" /></div>
         <a href="#/home" className={route.kind === 'home' ? 'on' : ''} title="Início"><I n="home" /></a>
         <a href="#/inbox" className={route.kind === 'inbox' ? 'on' : ''} title="Caixa de entrada"><I n="inbox" />{unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}</a>
         <a href="#/atividade" className={route.kind === 'atividade' ? 'on' : ''} title="Atividade da equipe"><I n="pulse" /></a>
@@ -185,8 +185,8 @@ export default function App() {
       <aside className="side" aria-label="Espaços">
         <div className="side-head">
           <div className="ws">
-            <span className="wsl">DA</span>
-            <div style={{ minWidth: 0 }}><b>Developer Attack</b><small>{S.users.filter(u => u.active).length} pessoas · {S.spaces.length} espaço{S.spaces.length > 1 ? 's' : ''}</small></div>
+            <span className="wsl logo"><img src="/brand/shield-64.png" alt="" /></span>
+            <div style={{ minWidth: 0 }}><b>Developer-Attack-Vinicius</b><small>{S.users.filter(u => u.active).length} pessoas · {S.spaces.length} espaço{S.spaces.length > 1 ? 's' : ''}</small></div>
           </div>
           <button className="ibtn menu-btn" onClick={() => setSideOpen(false)} aria-label="Fechar menu"><I n="x" /></button>
         </div>
@@ -213,7 +213,7 @@ export default function App() {
                   <div className={'tnode ' + (route.kind === 's' && +route.a === sp.id ? 'on' : '')}>
                     <button className={'tw ' + (isOpen(k) ? 'open' : '')} onClick={() => toggle(k)} aria-label="Expandir"><I n="chev" /></button>
                     <a href={'#/s/' + sp.id} className="lbl" style={{ color: 'inherit', textDecoration: 'none', display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
-                      <span className="sp-ic" style={{ background: sp.color || '#7b68ee' }}>{sp.name[0]?.toUpperCase()}</span><span className="lbl">{sp.name}</span>
+                      <span className="sp-ic" style={{ background: sp.color || '#1d7bff' }}>{sp.name[0]?.toUpperCase()}</span><span className="lbl">{sp.name}</span>
                     </a>
                     {!guest && <MoreMenu items={spaceMenu(sp)} icon="plus" title="Criar no espaço" />}
                   </div>

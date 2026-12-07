@@ -67,7 +67,7 @@ export default function Overview({ l, open }) {
                   const a = sc.filter(t => t.etapa === e.id), p = pct(a.filter(t => isDoneT(S, t)).length, a.length);
                   return (
                     <button key={e.id} className="prow" onClick={() => go(`l/${l.id}/cronograma`)}>
-                      <span className="lab"><span className="pill soft" style={{ '--c': e.val === 'aprovada' ? 'var(--grn)' : '#7b68ee' }}>{e.id}</span>{e.n}</span>
+                      <span className="lab"><span className="pill soft" style={{ '--c': e.val === 'aprovada' ? 'var(--grn)' : '#1d7bff' }}>{e.id}</span>{e.n}</span>
                       <Meter v={p} c={e.val === 'aprovada' ? 'var(--grn)' : 'var(--accent)'} />
                       <span className="v">{p}%</span>
                     </button>

@@ -3,19 +3,28 @@ import { useEffect, useState } from 'react';
 import { useApp } from './store.jsx';
 import { api } from './api.js';
 import { Avatar } from './ui.jsx';
+import I from './icons.jsx';
+
+const Deco = () => <><img className="deco tr" src="/brand/corner-tr.webp" alt="" /><img className="deco br" src="/brand/corner-br.webp" alt="" /></>;
 
 function Art() {
   return (
     <div className="gate-art">
-      <div className="brand"><div className="mark">DA</div><div><b>Developer Attack</b><small>Central de atividades</small></div></div>
+      <img className="deco tl" src="/brand/corner-tl.webp" alt="" />
+      <img className="deco waves" src="/brand/waves.webp" alt="" />
+      <div className="brand"><div className="mark">DA</div><div><b>Developer-Attack-Vinicius</b><small>Central de atividades</small></div></div>
+      <img className="emblem" src="/brand/emblem.webp" alt="Developer-Attack-Vinicius" />
       <div className="mock" aria-hidden="true">
-        {['#7b68ee', '#2f6bf0', '#d18a00', '#12915a', '#d92d4a'].map((c, i) => (
+        {['#8b5cf6', '#1d7bff', '#f5c400', '#16c25a', '#ff3355'].map((c, i) => (
           <div key={c}><i style={{ background: c }} /><b style={{ width: 90 + (i * 37) % 120 }} /></div>
         ))}
       </div>
-      <h1>Todo o trabalho do time, num lugar só.</h1>
+      <h1>Todo o trabalho do time, num <em>lugar só.</em></h1>
       <p>Espaços, listas, quadros, calendário, SLA e aceite — com atualização ao vivo para todo mundo.</p>
-      <div className="feat"><span>Espaços e listas</span><span>Quadro e calendário</span><span>SLA ITIL</span><span>Notificações</span><span>Docs</span></div>
+      <div className="feat">
+        <span><I n="layers" size={16} />Espaços e listas</span><span><I n="cal" size={16} />Quadro e calendário</span>
+        <span><I n="shield" size={16} />SLA ITIL</span><span><I n="bell" size={16} />Notificações</span><span><I n="doc" size={16} />Docs</span>
+      </div>
     </div>
   );
 }
@@ -38,8 +47,9 @@ export function LoginGate() {
     <div className="gate">
       <Art />
       <div className="gate-form">
+        <Deco />
         <form onSubmit={submit}>
-          <div><h2>Entrar</h2><p className="muted" style={{ margin: '6px 0 0' }}>Developer Attack · Central de atividades</p></div>
+          <div><h2>Entrar</h2><p className="muted" style={{ margin: '6px 0 0' }}>Developer-Attack-Vinicius · Central de atividades</p></div>
           <div className="sw" role="tablist">
             <button type="button" className={mode === 'me' ? 'on' : ''} onClick={() => { setMode('me'); setErr(''); }}>Minha conta</button>
             <button type="button" className={mode === 'team' ? 'on' : ''} onClick={() => { setMode('team'); setErr(''); }}>Senha da equipe</button>
@@ -77,11 +87,12 @@ export function InviteGate({ token }) {
     <div className="gate">
       <Art />
       <div className="gate-form">
+        <Deco />
         {!info ? (
           <div className="inner"><h2>Convite</h2>{err ? <p className="err">{err}</p> : <p className="muted">Verificando o convite…</p>}<a href="/">Ir para a entrada</a></div>
         ) : (
           <form onSubmit={submit}>
-            <div><h2>Olá, {info.name}!</h2><p className="muted" style={{ margin: '6px 0 0' }}>Crie sua senha para entrar no <b>Developer Attack</b> e acompanhar os projetos compartilhados com você.</p></div>
+            <div><h2>Olá, {info.name}!</h2><p className="muted" style={{ margin: '6px 0 0' }}>Crie sua senha para entrar no <b>Developer-Attack-Vinicius</b> e acompanhar os projetos compartilhados com você.</p></div>
             <label className="fld"><span>E-mail</span><input className="inp" type="email" required value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" /></label>
             <label className="fld"><span>Nova senha (mín. 8 caracteres)</span><input className="inp" type="password" required minLength={8} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" autoFocus /></label>
             {err && <p className="err">{err}</p>}
@@ -99,6 +110,7 @@ export function UserGate({ onDone }) {
     <div className="gate">
       <Art />
       <div className="gate-form">
+        <Deco />
         <div className="inner">
           <div><h2>Quem é você?</h2><p className="muted" style={{ margin: '6px 0 0' }}>Seu nome aparece no histórico, nos comentários e nas notificações.</p></div>
           <div className="who-grid">

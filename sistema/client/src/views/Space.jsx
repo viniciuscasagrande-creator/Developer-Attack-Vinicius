@@ -15,7 +15,7 @@ export default function SpaceView({ sp, setModal, prompt, guest }) {
   return (
     <div className="content">
       <div className="pad page-w dash">
-        <div className="space-hero" style={{ '--c': sp.color || '#7b68ee' }}>
+        <div className="space-hero" style={{ '--c': sp.color || '#1d7bff' }}>
           <h1>{sp.name}</h1>
           <p>{lists.length} lista{lists.length !== 1 ? 's' : ''} · {pages.length} doc{pages.length !== 1 ? 's' : ''} · {people.length} pessoa{people.length !== 1 ? 's' : ''} envolvida{people.length !== 1 ? 's' : ''}</p>
           <div className="stats">
