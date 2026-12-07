@@ -64,6 +64,7 @@ export const api = {
   updateAc: (id, ok) => call('PATCH', '/ac/' + id, { ok }),
   updatePd: (id, body) => call('PATCH', '/pd/' + id, body),
   updateCfg: body => call('PUT', '/cfg', body),
+  createRequest: b => call('POST', '/requests', b), decideRequest: (id, b) => call('POST', `/requests/${id}/decide`, b),
   markRead: ids => call('POST', '/notifications/read', { ids }),
 
   createUser: b => call('POST', '/users', b),

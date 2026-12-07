@@ -3,7 +3,7 @@
 import { readSeed } from './db.js';
 import { RADAR_STATUSES, TCOL } from '../../shared/domain.js';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const T = dialect => {
   const ID = dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -42,6 +42,8 @@ const T = dialect => {
     // Anexos e notificações não têm chave estrangeira: o "desfazer" recria tarefas sem apagar esses dados.
     `CREATE TABLE IF NOT EXISTS attachments (id ${ID}, task_id TEXT NOT NULL, name TEXT NOT NULL, mime TEXT, size INTEGER, data TEXT NOT NULL,
       user_name TEXT, at BIGINT)`,
+    `CREATE TABLE IF NOT EXISTS requests (id ${ID}, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', list_id BIGINT, requester_id BIGINT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending', reply TEXT, task_id TEXT, created_at BIGINT NOT NULL, decided_at BIGINT, decided_by TEXT)`,
     `CREATE TABLE IF NOT EXISTS notifications (id ${ID}, user_id BIGINT NOT NULL, at BIGINT NOT NULL, kind TEXT, task_id TEXT, txt TEXT NOT NULL,
       actor TEXT, read INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS views (id ${ID}, list_id BIGINT, name TEXT NOT NULL, kind TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
@@ -120,7 +122,11 @@ export async function migrate(db, store) {
     if (version >= SCHEMA_VERSION) return; // outra instância migrou enquanto esperávamos a trava
 
     // v2 → v3: pessoa que só entra pela própria conta (convite), nunca pela senha da equipe.
-    if (version === 2) {
+    // v3 → v4: solicitações de tarefa (quem só visualiza pede; o administrador aceita ou recusa).
+    if (version === 2 || version === 3) {
+      await t.exec(`CREATE TABLE IF NOT EXISTS requests (id ${db.dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT'}, title TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '', list_id BIGINT, requester_id BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reply TEXT, task_id TEXT,
+        created_at BIGINT NOT NULL, decided_at BIGINT, decided_by TEXT)`);
       const has3 = db.dialect === 'pg'
         ? (await t.all("SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'users'")).map(r => r.name)
         : (await t.all('PRAGMA table_info(users)')).map(r => r.name);

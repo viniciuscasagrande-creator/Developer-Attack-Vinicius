@@ -124,7 +124,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   });
 
   api.get('/me', h(async (req, res) => res.json({ id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal })));
-  api.get('/state', h(async (req, res, store) => res.json({ ...(await store.getState(store.db, { forUser: req.actor.id })), me: { id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal } })));
+  api.get('/state', h(async (req, res, store) => res.json({ ...(await store.getState(store.db, { forUser: req.actor.id, role: req.actor.role })), me: { id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal } })));
   api.get('/feed', h(async (req, res, store) => res.json(await store.feed(Math.min(500, parseInt(req.query.limit, 10) || 80)))));
   api.get('/pages/:id', h(async (req, res, store) => res.json(await store.page(+req.params.id))));
   api.get('/attachments/:id', h(async (req, res, store) => {
@@ -152,6 +152,8 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.delete('/fields/:id', h(async (req, res, store) => { await store.deleteField(+req.params.id, who(req)); await ok(res, store); }, M));
   api.post('/views', h(async (req, res, store) => ok(res, store, { id: await store.createView(req.body || {}, who(req)) }), M));
   api.delete('/views/:id', h(async (req, res, store) => { await store.deleteView(+req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/requests', h(async (req, res, store) => ok(res, store, { id: await store.createRequest(req.body || {}, req.actor) })));
+  api.post('/requests/:id/decide', h(async (req, res, store) => ok(res, store, { task: await store.decideRequest(req.params.id, req.body || {}, who(req)) }), A));
   api.post('/pages', h(async (req, res, store) => ok(res, store, { id: await store.createPage(req.body || {}, who(req)) }), M));
   api.patch('/pages/:id', h(async (req, res, store) => { await store.updatePage(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
   api.delete('/pages/:id', h(async (req, res, store) => { await store.deletePage(+req.params.id, who(req)); await ok(res, store); }, M));

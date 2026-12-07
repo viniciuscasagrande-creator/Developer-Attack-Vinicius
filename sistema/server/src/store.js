@@ -40,7 +40,7 @@ export class Store {
   async cfg(q = this.db) { return JSON.parse((await q.get("SELECT value FROM cfg WHERE key = 'settings'")).value); }
 
   /** Estado completo do espaço de trabalho (sem senhas, sem conteúdo de anexos e páginas). */
-  async getState(q = this.db, { forUser = null } = {}) {
+  async getState(q = this.db, { forUser = null, role = null } = {}) {
     const [tasks, subs, logs, asg, ttags, fvals, deps, times, atts, spaces, folders, lists, stages, tags, fields, views, ac, pd, pages, users, cfg, meta] = await Promise.all([
       q.all('SELECT * FROM tasks ORDER BY pos, id'),
       q.all('SELECT * FROM subtasks ORDER BY task_id, pos, id'),
@@ -100,6 +100,12 @@ export class Store {
     if (forUser) {
       out.notifications = (await q.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 200', [forUser]))
         .map(x => ({ id: x.id, at: x.at, kind: x.kind, task_id: x.task_id, txt: x.txt, actor: x.actor, read: !!x.read }));
+      // Solicitações: o administrador vê todas; os demais, só as próprias.
+      out.requests = (await (role === 'admin'
+        ? q.all('SELECT * FROM requests ORDER BY id DESC LIMIT 300')
+        : q.all('SELECT * FROM requests WHERE requester_id = ? ORDER BY id DESC LIMIT 300', [forUser])))
+        .map(r => ({ id: r.id, title: r.title, body: r.body, list_id: r.list_id, requester_id: r.requester_id, status: r.status, reply: r.reply,
+          task_id: r.task_id, created_at: r.created_at, decided_at: r.decided_at, decided_by: r.decided_by }));
     }
     return out;
   }
@@ -484,6 +490,13 @@ export class Store {
       await this.writeTask(q, cur);
       await this.log(q, id, txt, author);
       await this.notify(q, id, 'status', `${id} ${txt.toLowerCase()}`, author);
+      const req = await q.get("SELECT requester_id FROM requests WHERE task_id = ? AND status = 'accepted'", [id]);
+      const from = statusOf(list, t.status).type, to = statusOf(list, status).type;
+      if (req) {
+        const msg = to === 'done' ? `Sua solicitação foi concluída: ${id} (${cur.t})`
+          : to === 'active' && !['active', 'pause', 'done'].includes(from) ? `Sua solicitação foi iniciada: ${id} (${cur.t})` : null;
+        if (msg) await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [req.requester_id, Date.now(), 'request', id, msg, n(author)]);
+      }
       if (statusOf(list, status).type === 'done' && cur.recur) await this.spawnRecurrence(q, cur, list, author);
     }, { kind: 'status', taskId: id });
   }
@@ -813,12 +826,54 @@ export class Store {
   }
 
   // ======================= pessoas (contas) =======================
+  // ======================= solicitações de tarefa =======================
+  async request(id) {
+    const r = await this.db.get('SELECT * FROM requests WHERE id = ?', [int(id)]);
+    if (!r) throw notFound('Solicitação não encontrada.');
+    return r;
+  }
+  async createRequest(body, requester) {
+    if (!requester?.id) throw bad('Entre com a sua conta para solicitar.');
+    const title = str(body.title, 300); if (!title) throw bad('Descreva a tarefa que você quer pedir.');
+    const listId = int(body.list_id);
+    const list = listId ? await this.db.get('SELECT id FROM lists WHERE id = ?', [listId]) : null;
+    let id;
+    await this.mutate(`Solicitação: ${title}`, requester.name, async q => {
+      id = (await q.get('INSERT INTO requests (title, body, list_id, requester_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        [title, String(body.body || '').slice(0, 20000), list?.id ?? null, requester.id, 'pending', Date.now()])).id;
+      for (const a of await q.all("SELECT id FROM users WHERE role = 'admin' AND active = 1 AND id <> ?", [requester.id]))
+        await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [a.id, Date.now(), 'request', null, `${requester.name} solicitou uma tarefa: ${title}`, requester.name]);
+    }, { kind: 'request', snapshot: false });
+    return id;
+  }
+  async decideRequest(id, body, author) {
+    const r = await this.request(id);
+    if (r.status !== 'pending') throw new HttpError(409, 'Essa solicitação já foi respondida.');
+    const accept = !!body.accept;
+    const reply = String(body.reply || '').trim().slice(0, 2000) || null;
+    let taskId = null;
+    if (accept) {
+      taskId = await this.createTask({ t: str(body.title, 300) || r.title, d: r.body, list_id: int(body.list_id) || r.list_id, priority: body.priority, due: body.due }, author);
+      await this.addLogRaw(taskId, `Criada a partir da solicitação #${r.id}`, author);
+    }
+    await this.mutate(`Solicitação ${accept ? 'aceita' : 'recusada'}: ${r.title}`, author, async q => {
+      await q.run('UPDATE requests SET status = ?, reply = ?, task_id = ?, decided_at = ?, decided_by = ? WHERE id = ?', [accept ? 'accepted' : 'rejected', reply, taskId, Date.now(), n(author), r.id]);
+      const txt = accept ? `Sua solicitação foi aceita e virou a tarefa ${taskId}: ${r.title}${reply ? ` · ${reply}` : ''}`
+        : `Sua solicitação foi recusada: ${r.title}${reply ? ` · Motivo: ${reply}` : ''}`;
+      await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [r.requester_id, Date.now(), 'request', taskId, txt, n(author)]);
+    }, { kind: 'request', snapshot: false, taskId });
+    return taskId;
+  }
+  async addLogRaw(taskId, txt, author) {
+    await this.db.tx(q => this.log(q, taskId, txt, author));
+  }
+
   async createUser(body, author) {
     const name = str(body.name, 60); if (!name) throw bad('Informe o nome.');
     if (await this.db.get('SELECT id FROM users WHERE name = ?', [name])) throw bad('Já existe alguém com esse nome.');
     const email = str(body.email, 120).toLowerCase() || null;
     if (email && (await this.db.get('SELECT id FROM users WHERE email = ?', [email]))) throw bad('Esse e-mail já está em uso.');
-    const role = ROLES.includes(body.role) ? body.role : 'member';
+    const role = ROLES.includes(body.role) ? body.role : 'viewer';
     const count = (await this.db.get('SELECT COUNT(*) AS c FROM users')).c;
     let id;
     await this.mutate(`Pessoa adicionada: ${name}`, author, async q => {

@@ -257,15 +257,16 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
         <div className="crumbs">{crumbs}</div>
         <div className="actions">
           {actions}
-          <button className="btn sm ghost" onClick={undo} title="Desfazer a última mudança"><I n="undo" size={15} />Desfazer</button>
-          {!guest && <button className="btn sm pri" onClick={() => newTask()}><I n="plus" size={15} />Tarefa</button>}
+          {!guest && <button className="btn sm ghost" onClick={undo} title="Desfazer a última mudança"><I n="undo" size={15} />Desfazer</button>}
+          {!guest ? <button className="btn sm pri" onClick={() => newTask()}><I n="plus" size={15} />Tarefa</button>
+            : <button className="btn sm pri" onClick={() => setModal({ kind: 'request', lid: route.kind === 'l' ? +route.a : null })}><I n="send" size={15} />Solicitar tarefa</button>}
         </div>
       </div>
       {tabs}
     </header>
   );
   const k = route.kind;
-  if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} /></>;
+  if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} setModal={setModal} /></>;
   if (k === 'atividade') return <>{top(<b>Atividade da equipe</b>)}<Feed open={open} /></>;
   if (k === 'pessoas') return <>{top(<b>Pessoas e permissões</b>)}<People isAdmin={isAdmin} confirm={confirm} /></>;
   if (k === 's') {

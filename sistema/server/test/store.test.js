@@ -342,6 +342,39 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('solicitação: quem só visualiza pede, admin aceita/recusa, solicitante é avisado', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const adm = { 'x-user': encodeURIComponent('Vinícius') }, nai = { 'x-user': 'Naila' };
+      await fetch(`${base}/users/2`, json('PATCH', { role: 'viewer' }, adm));
+      let r = await (await fetch(`${base}/requests`, json('POST', { title: 'Exportar lista em Excel', body: 'na tela Descobrir' }, nai))).json();
+      const rid = r.id;
+      assert.ok(rid);
+      await fetch(`${base}/requests`, json('POST', { title: 'Outra coisa' }, nai));
+      let SA = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(SA.requests.length, 2);
+      assert.match(SA.notifications[0].txt, /Naila solicitou/);
+      assert.equal((await fetch(`${base}/requests/${rid}/decide`, json('POST', { accept: true }, nai))).status, 403);
+      r = await (await fetch(`${base}/requests/${rid}/decide`, json('POST', { accept: true, priority: 'P2' }, adm))).json();
+      const tid = r.task;
+      assert.ok(tid);
+      assert.equal((await fetch(`${base}/requests/${rid}/decide`, json('POST', { accept: false }, adm))).status, 409);
+      const other = SA.requests.find(x => x.id !== rid);
+      await fetch(`${base}/requests/${other.id}/decide`, json('POST', { accept: false, reply: 'fora do escopo' }, adm));
+      await fetch(`${base}/tasks/${tid}/status`, json('POST', { status: 'doing' }, adm));
+      await fetch(`${base}/tasks/${tid}/status`, json('POST', { status: 'done' }, adm));
+      const SN = await (await fetch(`${base}/state`, { headers: nai })).json();
+      assert.equal(SN.requests.length, 2);
+      const txts = SN.notifications.map(n => n.txt).join('\n');
+      assert.match(txts, /aceita e virou a tarefa/);
+      assert.match(txts, /recusada: Outra coisa · Motivo: fora do escopo/);
+      assert.match(txts, /foi iniciada/);
+      assert.match(txts, /foi concluída/);
+    } finally { server.close(); }
+  });
+
   test('na Vercel sem APP_PASSWORD o sistema não abre', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const server = await listen(createApp(() => s, { realtime: 'poll', env: { VERCEL: '1' } }));

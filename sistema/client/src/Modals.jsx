@@ -29,8 +29,68 @@ export function Modals({ modal, close, setModal }) {
         {modal.kind === 'list' && <ListSettings lid={modal.lid} close={close} />}
         {modal.kind === 'password' && <PasswordBox close={close} />}
         {modal.kind === 'backup' && <BackupBox close={close} setModal={setModal} />}
+        {modal.kind === 'request' && <RequestBox lid={modal.lid} close={close} />}
+        {modal.kind === 'decide' && <DecideBox r={modal.r} accept={modal.accept} close={close} />}
       </div>
     </div>
+  );
+}
+
+/** Quem só visualiza pede uma tarefa; o administrador recebe na caixa de entrada. */
+function RequestBox({ lid, close }) {
+  const { S, act } = useApp();
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [list, setList] = useState(lid || (S.lists.find(l => l.kind === 'radar') || S.lists[0])?.id || '');
+  const send = async e => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    close();
+    await act(() => api.createRequest({ title, body, list_id: +list || null }), 'Solicitação enviada. Você será avisado da resposta.', { undoable: false });
+  };
+  return (
+    <form onSubmit={send} className="mgrid">
+      <h3>Solicitar nova tarefa</h3>
+      <p className="muted" style={{ margin: 0 }}>O Vinícius recebe o pedido e decide se aceita. Você é avisado da resposta e, se for aceita, de quando começar e terminar.</p>
+      <label className="fld"><span>O que precisa ser feito</span><input className="inp" value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Mostrar o motivo de cada perfil fora dos filtros" autoFocus maxLength={300} /></label>
+      <label className="fld"><span>Detalhes (opcional)</span><textarea className="inp" rows={5} value={body} onChange={e => setBody(e.target.value)} placeholder="Onde, por quê, exemplo, prazo desejado..." /></label>
+      <label className="fld"><span>Lista</span><select className="inp" value={list} onChange={e => setList(e.target.value)}>{S.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+      <div className="mrow"><button type="button" className="btn" onClick={close}>Cancelar</button><button className="btn pri" disabled={!title.trim()}><I n="send" size={14} />Enviar solicitação</button></div>
+    </form>
+  );
+}
+
+/** Administrador aceita (vira tarefa) ou recusa (com motivo) uma solicitação. */
+function DecideBox({ r, accept, close }) {
+  const { S, act } = useApp();
+  const [title, setTitle] = useState(r.title);
+  const [list, setList] = useState(r.list_id || (S.lists.find(l => l.kind === 'radar') || S.lists[0])?.id || '');
+  const [priority, setPriority] = useState('P3');
+  const [due, setDue] = useState('');
+  const [reply, setReply] = useState('');
+  const who = S.users.find(u => u.id === r.requester_id)?.name || 'a pessoa';
+  const send = async e => {
+    e.preventDefault();
+    close();
+    await act(() => api.decideRequest(r.id, accept ? { accept: true, title, list_id: +list, priority, due, reply } : { accept: false, reply }),
+      accept ? `Aceita. ${who} foi avisado(a).` : `Recusada. ${who} foi avisado(a).`, { undoable: false });
+  };
+  return (
+    <form onSubmit={send} className="mgrid">
+      <h3>{accept ? 'Aceitar solicitação' : 'Recusar solicitação'}</h3>
+      <p className="muted" style={{ margin: 0 }}>De <b>{who}</b>: {r.title}</p>
+      {accept && <>
+        <label className="fld"><span>Título da tarefa</span><input className="inp" value={title} onChange={e => setTitle(e.target.value)} /></label>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+          <label className="fld"><span>Lista</span><select className="inp" value={list} onChange={e => setList(e.target.value)}>{S.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <label className="fld"><span>Prioridade</span><select className="inp" value={priority} onChange={e => setPriority(e.target.value)}><option value="P1">P1 Urgente</option><option value="P2">P2 Alta</option><option value="P3">P3 Normal</option><option value="P4">P4 Baixa</option></select></label>
+          <label className="fld"><span>Prazo</span><input className="inp" type="date" value={due} onChange={e => setDue(e.target.value)} /></label>
+        </div>
+      </>}
+      <label className="fld"><span>{accept ? 'Mensagem (opcional)' : 'Motivo (opcional)'}</span><textarea className="inp" rows={3} value={reply} onChange={e => setReply(e.target.value)} /></label>
+      <div className="mrow"><button type="button" className="btn" onClick={close}>Cancelar</button>
+        <button className={'btn pri ' + (accept ? '' : 'danger')} disabled={accept && !title.trim()}>{accept ? 'Aceitar e criar tarefa' : 'Recusar'}</button></div>
+    </form>
   );
 }
 
