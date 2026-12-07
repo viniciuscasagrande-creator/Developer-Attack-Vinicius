@@ -263,6 +263,15 @@ export default function App() {
       {palette && <Palette close={() => setPalette(false)} open={open} newTask={newTask} setModal={setModal} />}
       <Toast toast={toast} setToast={setToast} undo={undo} />
       {sideOpen && <div className="scrim" style={{ zIndex: 45 }} onClick={() => setSideOpen(false)} />}
+
+      {/* Celular: barra de navegação inferior */}
+      <nav className="mnav" aria-label="Navegação">
+        <a href="#/home" className={route.kind === 'home' ? 'on' : ''}><I n="home" /><span>Início</span></a>
+        {radarL && <a href={`#/l/${radarL.id}/visao`} className={route.kind === 'l' && +route.a === radarL.id && (route.b || 'visao') === 'visao' ? 'on' : ''}><I n="chart" /><span>Visão geral</span></a>}
+        <a href="#/inbox" className={route.kind === 'inbox' ? 'on' : ''}><I n="inbox" />{unread > 0 && <i className="mbadge">{unread > 99 ? '99+' : unread}</i>}<span>Caixa</span></a>
+        <a href="#/atividade" className={route.kind === 'atividade' ? 'on' : ''}><I n="pulse" /><span>Atividade</span></a>
+        <button type="button" className={sideOpen ? 'on' : ''} onClick={() => setSideOpen(true)}><I n="menu" /><span>Menu</span></button>
+      </nav>
     </div>
   );
 }
@@ -272,6 +281,7 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
     <header className="top">
       <div className="topbar">
         <button className="ibtn menu-btn" onClick={() => setSideOpen(true)} aria-label="Abrir menu"><I n="menu" /></button>
+        <img className="m-logo" src="/brand/shield-64.png" alt="Developer-Attack-Vinicius" />
         <div className="crumbs">{crumbs}</div>
         <div className="actions">
           {actions}

@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { Avatar } from './ui.jsx';
 import I from './icons.jsx';
 
-const Deco = () => <><img className="deco tr" src="/brand/corner-tr.webp" alt="" /><img className="deco br" src="/brand/corner-br.webp" alt="" /></>;
+const Deco = () => <><img className="m-emblem" src="/brand/emblem.webp" alt="Developer-Attack-Vinicius" /><img className="deco tr" src="/brand/corner-tr.webp" alt="" /><img className="deco br" src="/brand/corner-br.webp" alt="" /></>;
 
 function Art() {
   return (

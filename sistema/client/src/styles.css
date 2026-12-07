@@ -773,3 +773,62 @@ button.prow:hover .lab { color: var(--accent-ink); }
 /* Padrão da marca: botão principal azul → verde */
 .btn.pri:not(.danger) { background: linear-gradient(90deg, #1d7bff, #19b46a); border-color: transparent; }
 .btn.pri:not(.danger):hover { filter: brightness(1.07); }
+
+/* ---------- Celular no padrão da marca ---------- */
+.mnav, .m-logo, .gate-form .m-emblem { display: none; }
+@media (max-width: 900px) {
+  /* topo enxuto: botões só com ícone, título da página visível */
+  .topbar { gap: 6px; height: 54px; }
+  .m-logo { display: block; width: 26px; height: 26px; object-fit: contain; flex: none; filter: drop-shadow(0 0 5px rgba(57, 231, 95, .35)); }
+  .crumbs { flex: 1; overflow: hidden; }
+  .crumbs > :not(b):not(:last-child) { display: none; }
+  .crumbs b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .actions { gap: 2px; flex: none; }
+  .top .actions .btn { font-size: 0; gap: 0; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 10px; }
+  .top .actions .btn svg { width: 17px; height: 17px; }
+  .top .actions .btn.ghost { display: none; } /* Desfazer fica no aviso que aparece depois de cada mudança */
+  .vtabs { overflow-x: auto; scrollbar-width: none; }
+  .vtabs::-webkit-scrollbar { display: none; }
+
+  /* barra inferior */
+  .mnav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, .18); }
+  .mnav::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: linear-gradient(90deg, #1d7bff, #22c55e); opacity: .8; }
+  .mnav a, .mnav button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--muted); font-size: 10.5px; font-weight: 600; text-decoration: none; }
+  .mnav svg { width: 21px; height: 21px; }
+  .mnav .on { color: var(--accent); }
+  .mnav .on::after { content: ''; position: absolute; top: 0; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: linear-gradient(90deg, #1d7bff, #22c55e); }
+  .mbadge { position: absolute; top: 6px; left: calc(50% + 4px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font: 700 10px/16px var(--font); font-style: normal; }
+  .content { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+  .side { z-index: 50; }
+
+  /* entrada: emblema da marca em cima do formulário */
+  .gate-form { align-content: center; gap: 8px; padding: 28px 22px 40px; min-height: 100vh; }
+  .gate-form .m-emblem { display: block; width: min(300px, 82vw); margin: 0 auto 6px; position: relative; z-index: 1; }
+  .gate-form .deco { width: 200px; opacity: .7; }
+  .gate-form h2 { font-size: 22px; }
+}
+@media (max-width: 1100px) { .tm-body { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .crumbs > span { display: none; }
+  .tm-top { padding: 0 8px 0 14px; }
+  .tm-top .crumbs > :not(:last-child) { display: none; }
+  .tm-main { padding: 16px 16px 40px; }
+  .tm-title { font-size: 20px; }
+  .prop { grid-template-columns: 108px minmax(0, 1fr); }
+  .prop input[type=date] { min-width: 0; width: 100%; }
+  .slabox { grid-template-columns: 1fr 1fr !important; }
+  .slabox > * { min-width: 0; }
+  .tm-side { min-height: 360px; }
+}
+@media (max-width: 900px) {
+  .topbar .crumbs > span { display: none !important; }
+  .tmodal { grid-template-columns: minmax(0, 1fr); }
+  .tm-main, .tm-side { min-width: 0; }
+  .prop > .v { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tm-title { overflow-wrap: anywhere; }
+}
+@media (max-width: 900px) { .tm-body { overflow-x: hidden; } }
