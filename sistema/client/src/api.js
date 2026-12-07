@@ -12,6 +12,7 @@ async function call(method, path, body) {
   if (!res.ok) {
     let msg = 'Erro ' + res.status;
     try { msg = (await res.json()).error || msg; } catch { /* resposta sem JSON */ }
+    if (res.status === 401 && msg === 'login') { window.dispatchEvent(new Event('dav-login')); msg = 'Sessão expirada: entre de novo.'; }
     throw new Error(msg);
   }
   const type = res.headers.get('content-type') || '';
@@ -19,6 +20,9 @@ async function call(method, path, body) {
 }
 
 export const api = {
+  health: () => call('GET', '/health'),
+  login: password => call('POST', '/login', { password }),
+  logout: () => call('POST', '/logout'),
   state: () => call('GET', '/state'),
   feed: (limit = 120) => call('GET', '/feed?limit=' + limit),
   doc: key => call('GET', '/docs/' + key),
@@ -40,11 +44,28 @@ export const api = {
   reset: () => call('POST', '/reset'),
 };
 
-/** Escuta as mudanças em tempo real. Reconecta sozinho (EventSource). */
+/** Tempo real por SSE (servidor de processo único). Reconecta sozinho. */
 export function listen({ onChange, onStatus }) {
   const es = new EventSource('/api/events');
   es.addEventListener('hello', () => onStatus('live'));
   es.addEventListener('change', e => onChange(JSON.parse(e.data)));
   es.onerror = () => onStatus('reconnecting');
   return () => es.close();
+}
+
+/** Tempo real por consulta (Vercel): pergunta a revisão a cada poucos segundos, só com a aba visível. */
+export function poll({ onRev, onStatus, every = 3000 }) {
+  let stop = false, timer = null;
+  const tick = async () => {
+    if (stop) return;
+    if (document.visibilityState === 'visible') {
+      try { const h = await api.health(); onStatus('live'); if (h.rev) onRev(h.rev); }
+      catch { onStatus('reconnecting'); }
+    }
+    timer = setTimeout(tick, every);
+  };
+  const onVis = () => { if (document.visibilityState === 'visible') { clearTimeout(timer); tick(); } };
+  document.addEventListener('visibilitychange', onVis);
+  tick();
+  return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
 }
