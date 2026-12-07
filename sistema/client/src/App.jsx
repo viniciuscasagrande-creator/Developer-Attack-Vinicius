@@ -6,6 +6,7 @@ import I from './icons.jsx';
 import { Avatar, MoreMenu, Pop } from './ui.jsx';
 import { listById, spaceById, pagesOf, tasksOfList, isDoneT, pathOf, fmtDur, go } from './model.js';
 import TaskModal from './TaskModal.jsx';
+import Bell from './Bell.jsx';
 import { Modals, Palette } from './Modals.jsx';
 import { LoginGate, InviteGate, UserGate } from './Gates.jsx';
 import Home from './views/Home.jsx';
@@ -79,7 +80,8 @@ export default function App() {
     if (!S) return;
     const l = S.lists.find(x => x.kind === 'radar') || S.lists[0];
     const sc = l ? inScope(tasksOfList(S, l.id)) : [];
-    document.title = `${pctDone(sc)}% · Developer Attack`;
+    const un = (S.notifications || []).filter(n => !n.read).length;
+    document.title = `${un ? `(${un > 99 ? '99+' : un}) ` : ''}${pctDone(sc)}% · Developer Attack`;
   }, [S]);
 
   // Quem só visualiza abre direto na Visão geral do Radar.
@@ -268,6 +270,7 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
         <div className="crumbs">{crumbs}</div>
         <div className="actions">
           {actions}
+          <Bell open={open} />
           {!guest && <button className="btn sm ghost" onClick={undo} title="Desfazer a última mudança"><I n="undo" size={15} />Desfazer</button>}
           {!guest ? <button className="btn sm pri" onClick={() => newTask()}><I n="plus" size={15} />Tarefa</button>
             : <button className="btn sm pri" onClick={() => setModal({ kind: 'request', lid: route.kind === 'l' ? +route.a : null })}><I n="send" size={15} />Solicitar tarefa</button>}

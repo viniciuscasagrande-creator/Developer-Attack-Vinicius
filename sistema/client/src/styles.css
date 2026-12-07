@@ -704,3 +704,24 @@ button.prow:hover .lab { color: var(--accent-ink); }
 .gate-art .brand { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
 .gate-art .brand b { display: block; font: 800 22px/1.1 var(--display); letter-spacing: -.01em; }
 .gate-art .brand small { display: block; font-size: 13px; opacity: .8; margin-top: 3px; }
+
+/* Sino de notificações */
+.ibtn.bell { position: relative; width: 34px; height: 34px; color: var(--ink-2); }
+.ibtn.bell:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.bell-n { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--red); color: #fff; font: 700 10.5px/17px var(--sans, inherit); text-align: center; box-shadow: 0 0 0 2px var(--surface); }
+.ibtn.bell.ring svg { animation: bellring 1.1s ease-in-out; transform-origin: 50% 2px; }
+@keyframes bellring { 0%,100% { transform: rotate(0) } 10% { transform: rotate(18deg) } 25% { transform: rotate(-16deg) } 40% { transform: rotate(12deg) } 55% { transform: rotate(-9deg) } 70% { transform: rotate(5deg) } 85% { transform: rotate(-2deg) } }
+.pop:has(.bell-pop) { max-width: 400px; padding: 0; max-height: min(520px, 75vh); display: flex; flex-direction: column; }
+.bell-pop { display: flex; flex-direction: column; min-height: 0; }
+.bell-h { display: flex; align-items: center; gap: 6px; padding: 10px 12px 8px 14px; border-bottom: 1px solid var(--line); }
+.bell-h .spacer { flex: 1; }
+.bell-list { overflow: auto; flex: 1; }
+.bell-item { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); position: relative; }
+.bell-item:hover { background: var(--hover, rgba(127,127,127,.1)); }
+.bell-item.unread { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.bell-item .b { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.bell-item .k { font-size: 11.5px; color: var(--muted); }
+.bell-item .txt { font-size: 13px; color: var(--ink); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bell-item.unread .txt { font-weight: 600; }
+.bell-item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none; }
+.bell-f { display: block; text-align: center; padding: 10px; font-size: 12.5px; font-weight: 600; color: var(--accent); text-decoration: none; border-top: 1px solid var(--line); }
