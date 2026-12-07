@@ -1,346 +1,353 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TELAS, TCOL, inScope, pctDone, msgNaila, fDT, currentStage } from '@shared/domain.js';
+import { useCallback, useEffect, useState } from 'react';
+import { inScope, pctDone } from '@shared/domain.js';
 import { useApp } from './store.jsx';
 import { api, getUser, setUser } from './api.js';
-import Drawer from './Drawer.jsx';
-import Visao from './views/Visao.jsx';
-import Lista, { EMPTY_F } from './views/Lista.jsx';
-import Quadro from './views/Quadro.jsx';
-import Cronograma from './views/Cronograma.jsx';
-import Sla from './views/Sla.jsx';
-import { Aceite, Pendencias } from './views/Aceite.jsx';
-import { Ata, Transcricao, Feed } from './views/Docs.jsx';
+import I from './icons.jsx';
+import { Avatar, MoreMenu, Pop } from './ui.jsx';
+import { listById, spaceById, pagesOf, tasksOfList, isDoneT, pathOf, fmtDur, go } from './model.js';
+import TaskModal from './TaskModal.jsx';
+import { Modals, Palette } from './Modals.jsx';
+import { LoginGate, InviteGate, UserGate } from './Gates.jsx';
+import Home from './views/Home.jsx';
+import Inbox from './views/Inbox.jsx';
+import SpaceView from './views/Space.jsx';
+import ListPage from './views/ListPage.jsx';
+import PageView from './views/Page.jsx';
+import People from './views/People.jsx';
+import Feed from './views/Feed.jsx';
 
-const VIEWS = {
-  visao: 'Visão geral', lista: 'Lista', quadro: 'Quadro (kanban)', cronograma: 'Cronograma e etapas', sla: 'SLA e prioridades',
-  aceite: 'Checklist de aceite', pendencias: 'Pontos em aberto', atividade: 'Atividade da equipe', ata: 'Ata e regras de negócio', transcricao: 'Transcrição da reunião',
-};
-const TABS = ['visao', 'lista', 'quadro', 'cronograma', 'sla', 'aceite', 'atividade', 'ata'];
-
-function useHash() {
-  const parse = () => { const [v, arg] = location.hash.slice(1).split('/'); return { view: VIEWS[v] ? v : 'visao', arg: arg ? decodeURIComponent(arg) : null }; };
+function useRoute() {
+  const parse = () => {
+    const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+    const [kind = 'home', a, b] = parts;
+    if (kind === 'transcricao') return { kind: 'legacy-tr', a }; // links antigos do painel
+    return { kind: kind || 'home', a, b };
+  };
   const [r, setR] = useState(parse);
   useEffect(() => { const f = () => setR(parse()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return r;
 }
 
 export default function App() {
-  const { phase, health, S, conn, toast, setToast, act, undo, error, feed, logout } = useApp();
-  const { view, arg } = useHash();
+  const { phase, health, S, conn, toast, setToast, act, undo, error, logout, now } = useApp();
+  const route = useRoute();
   const [openId, setOpenId] = useState(null);
   const [modal, setModal] = useState(null);
   const [palette, setPalette] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
   const [user, setUserState] = useState(getUser);
   const [theme, setTheme] = useState(() => localStorage.getItem('dav-theme') || '');
-  const [f, setF] = useState(() => { try { return { ...EMPTY_F, ...JSON.parse(localStorage.getItem('dav-filters') || '{}') }; } catch { return EMPTY_F; } });
+  const [expanded, setExpanded] = useState(() => { try { return JSON.parse(localStorage.getItem('dav-tree') || '{}'); } catch { return {}; } });
 
-  useEffect(() => { localStorage.setItem('dav-filters', JSON.stringify(f)); }, [f]);
+  useEffect(() => { localStorage.setItem('dav-tree', JSON.stringify(expanded)); }, [expanded]);
   useEffect(() => {
     if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme;
     localStorage.setItem('dav-theme', theme);
   }, [theme]);
-  useEffect(() => { document.querySelector('main')?.scrollTo(0, 0); setMenu(false); }, [view]);
+  useEffect(() => { setSideOpen(false); }, [route.kind, route.a, route.b]);
 
+  const me = S?.me;
+  const personal = !!me?.personal;
   const open = useCallback(id => setOpenId(id), []);
-  const go = v => { location.hash = v; };
-  const goTela = tela => { setF({ ...EMPTY_F, tela }); go('lista'); };
   const showMsg = txt => setModal({ kind: 'msg', txt });
   const confirm = c => setModal({ kind: 'confirm', ...c });
-  const newTask = async () => {
-    const r = await act(() => api.createTask({}), 'Nova atividade criada');
+  const prompt = c => setModal({ kind: 'prompt', ...c });
+
+  const curList = S && route.kind === 'l' ? listById(S, +route.a) : null;
+  const newTask = async (extra = {}) => {
+    const lid = extra.list_id || curList?.id || (S.lists.find(l => l.kind === 'radar') || S.lists[0])?.id;
+    const r = await act(() => api.createTask({ list_id: lid, t: 'Nova tarefa', ...extra }), 'Tarefa criada');
     if (r?.id) setOpenId(r.id);
   };
 
-  // Atalhos: Ctrl+K paleta · N nova atividade · / buscar · Esc fecha.
+  // Atalhos: Ctrl+K paleta · N nova tarefa · / buscar · Esc fecha.
   useEffect(() => {
     const onKey = e => {
       const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); return; }
-      if (e.key === 'Escape') { if (palette) setPalette(false); else if (modal) setModal(null); else setOpenId(null); return; }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey || !user) return;
+      if (e.key === 'Escape') { if (palette) setPalette(false); else if (modal) setModal(null); else if (openId) setOpenId(null); return; }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || !S || me?.role === 'guest') return;
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newTask(); }
-      else if (e.key === '/') { const s = document.querySelector('.view.on [data-search]'); if (s) { e.preventDefault(); s.focus(); } }
+      else if (e.key === '/') { const s = document.querySelector('[data-search]'); if (s) { e.preventDefault(); s.focus(); } }
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   });
 
-  if (phase === 'login') return <LoginGate />;
-  if ((phase === 'error' || error) && !S) return <div className="boot"><h1>Servidor indisponível</h1><p className="muted">{error}</p><p>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <ServerHint error={error} />}</p><button className="btn" onClick={() => location.reload()}>Tentar de novo</button></div>;
-  if (!S) return <div className="boot"><div className="logo big">DA</div><p className="muted">Carregando o painel…</p></div>;
-  if (!user) return <UserGate onDone={n => { setUser(n); setUserState(n); }} />;
+  // Título da aba com o andamento da lista principal.
+  useEffect(() => {
+    if (!S) return;
+    const l = S.lists.find(x => x.kind === 'radar') || S.lists[0];
+    const sc = l ? inScope(tasksOfList(S, l.id)) : [];
+    document.title = `${pctDone(sc)}% · Developer Attack`;
+  }, [S]);
 
-  const sc = inScope(S.tasks);
-  const done = sc.filter(t => t.status === 'done').length;
-  const cur = currentStage(S.etapas);
-  const sub = {
-    visao: `${done} de ${sc.length} atividades no escopo concluídas · etapa atual: ${cur.id}. ${cur.n}`,
-    lista: `${S.tasks.length} atividades · clique para abrir · N cria uma nova`,
-    quadro: 'Arraste para mudar o status',
-    atividade: 'Quem mudou o quê, em tempo real',
-  }[view] || '';
+  useEffect(() => {
+    if (S && route.kind === 'legacy-tr') {
+      const tr = S.pages.find(p => /transcri/i.test(p.title));
+      go(tr ? `p/${tr.id}/${route.a || ''}` : 'home');
+    }
+  }, [S, route]);
+
+  if (route.kind === 'convite') return <InviteGate token={route.a} />;
+  if (phase === 'login') return <LoginGate />;
+  if ((phase === 'error' || error) && !S) {
+    return (
+      <div className="boot">
+        <div className="mark" style={{ animation: 'none' }}>DA</div>
+        <h2>Servidor indisponível</h2><p className="muted" style={{ maxWidth: 460 }}>{error}</p>
+        <p className="note" style={{ maxWidth: 460 }}>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <ServerHint error={error} />}</p>
+        <button className="btn pri" onClick={() => location.reload()}>Tentar de novo</button>
+      </div>
+    );
+  }
+  if (!S) return <div className="boot"><div className="mark">DA</div><p className="muted">Carregando o espaço de trabalho…</p></div>;
+  if (!personal && (!user || !S.users.some(u => u.name === user))) return <UserGate onDone={n => { setUser(n); setUserState(n); location.reload(); }} />;
+
+  const unread = (S.notifications || []).filter(n => !n.read).length;
+  const isAdmin = me?.role === 'admin';
+  const guest = me?.role === 'guest';
+  const toggle = k => setExpanded(x => ({ ...x, [k]: !(x[k] ?? true) }));
+  const isOpen = k => expanded[k] ?? true;
+  const running = S.tasks.find(t => t.time.some(e => !e.end && e.user_id === me?.id));
+  const dark = theme === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const createList = (sp, folder) => prompt({
+    title: folder ? 'Nova lista em ' + folder.name : 'Nova lista', label: 'Nome da lista', ok: 'Criar lista',
+    run: name => act(() => api.createList({ space_id: sp.id, folder_id: folder?.id, name }), 'Lista criada').then(r => r?.id && go('l/' + r.id + '/lista')),
+  });
+  const spaceMenu = sp => [
+    { icon: 'list', label: 'Nova lista', run: () => createList(sp) },
+    { icon: 'folder', label: 'Nova pasta', run: () => prompt({ title: 'Nova pasta', label: 'Nome da pasta', ok: 'Criar pasta', run: name => act(() => api.createFolder({ space_id: sp.id, name }), 'Pasta criada') }) },
+    { icon: 'doc', label: 'Nova página (Doc)', run: () => act(() => api.createPage({ space_id: sp.id, title: 'Página sem título' }), 'Página criada', { undoable: false }).then(r => r?.id && go('p/' + r.id + '/editar')) },
+    'hr',
+    { icon: 'edit', label: 'Renomear e cor', run: () => setModal({ kind: 'space', sp }) },
+    isAdmin && { icon: 'trash', label: 'Excluir espaço', danger: true, run: () => confirm({ title: `Excluir o espaço “${sp.name}”?`, body: 'Pastas, listas, tarefas e páginas do espaço serão apagadas.', danger: 'Excluir espaço', run: () => act(() => api.deleteSpace(sp.id), 'Espaço excluído').then(() => go('home')) }) },
+  ];
+  const folderMenu = (sp, f) => [
+    { icon: 'list', label: 'Nova lista na pasta', run: () => createList(sp, f) },
+    { icon: 'edit', label: 'Renomear', run: () => prompt({ title: 'Renomear pasta', label: 'Nome', value: f.name, ok: 'Salvar', run: name => act(() => api.updateFolder(f.id, { name }), 'Pasta renomeada') }) },
+    isAdmin && { icon: 'trash', label: 'Excluir pasta', danger: true, run: () => confirm({ title: `Excluir a pasta “${f.name}”?`, body: 'As listas e tarefas da pasta serão apagadas.', danger: 'Excluir pasta', run: () => act(() => api.deleteFolder(f.id), 'Pasta excluída') }) },
+  ];
+  const listMenu = l => [
+    { icon: 'gear', label: 'Configurar lista', run: () => setModal({ kind: 'list', lid: l.id }) },
+    { icon: 'edit', label: 'Renomear', run: () => prompt({ title: 'Renomear lista', label: 'Nome', value: l.name, ok: 'Salvar', run: name => act(() => api.updateList(l.id, { name }), 'Lista renomeada') }) },
+    isAdmin && { icon: 'trash', label: 'Excluir lista', danger: true, run: () => confirm({ title: `Excluir a lista “${l.name}”?`, body: 'Todas as tarefas da lista serão apagadas.', danger: 'Excluir lista', run: () => act(() => api.deleteList(l.id), 'Lista excluída').then(() => go('home')) }) },
+  ];
+
+  const listNode = (l, depth) => {
+    const open = tasksOfList(S, l.id).filter(t => !isDoneT(S, t)).length;
+    const on = route.kind === 'l' && +route.a === l.id;
+    return (
+      <div key={'l' + l.id} className={'tnode ' + (on ? 'on' : '')} style={{ paddingLeft: 6 + depth * 18 }}>
+        <span className="tw" />
+        <a href={`#/l/${l.id}/${l.kind === 'radar' ? 'visao' : 'lista'}`} className="lbl" style={{ color: 'inherit', textDecoration: 'none', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <I n="list" className="ls-ic" /><span className="lbl">{l.name}</span>
+        </a>
+        <span className="cnt">{open || ''}</span>
+        {!guest && <MoreMenu items={listMenu(l)} />}
+      </div>
+    );
+  };
 
   return (
-    <div className="app">
-      <aside className={menu ? 'on' : ''} id="side">
-        <div className="brand"><div className="logo">DA</div><div><b>Developer Attack Vinicius</b><small>Radar de Talentos · ajustes de 04/12</small></div></div>
-        <nav className="nav">
-          <NavA v="visao" cur={view}>Visão geral</NavA>
-          <h4>Atividades</h4>
-          <NavA v="lista" cur={view} n={S.tasks.length}>Lista</NavA>
-          <NavA v="quadro" cur={view}>Quadro (kanban)</NavA>
-          <NavA v="cronograma" cur={view}>Cronograma e etapas</NavA>
-          <NavA v="atividade" cur={view} n={feed.length ? '●' : ''}>Atividade da equipe</NavA>
-          <h4>Serviço ITIL</h4>
-          <NavA v="sla" cur={view}>SLA e prioridades</NavA>
-          <NavA v="aceite" cur={view} n={`${S.ac.filter(a => a.ok).length}/${S.ac.length}`}>Checklist de aceite</NavA>
-          <NavA v="pendencias" cur={view} n={S.pd.filter(p => !p.done).length}>Pontos em aberto</NavA>
-          <h4>Documentos</h4>
-          <NavA v="ata" cur={view}>Ata e regras de negócio</NavA>
-          <NavA v="transcricao" cur={view}>Transcrição da reunião</NavA>
-          <h4>Telas do sistema</h4>
-          {TELAS.map(x => {
-            const a = S.tasks.filter(t => t.tela === x);
-            return a.length ? (
-              <a key={x} href="#lista" onClick={e => { e.preventDefault(); goTela(x); }}>
-                <i style={{ background: TCOL[x] }} />{x}<span className="n">{a.filter(t => t.status === 'done').length}/{a.length}</span>
-              </a>
-            ) : null;
-          })}
-        </nav>
-        <div className="sidefoot">
-          <div className={'sync ' + (conn === 'live' ? 'cloud' : 'local')}>
-            <i /><span>{conn === 'live' ? `Ao vivo · salvo ${health?.realtime === 'poll' ? 'na nuvem' : 'no servidor'} · ${fDT(S.updatedAt)}` : conn === 'connecting' ? 'Conectando…' : 'Reconectando ao servidor…'}</span>
+    <div className={'app ' + (sideOpen ? 'side-open' : '')}>
+      <nav className="rail" aria-label="Atalhos">
+        <div className="mark" title="Developer Attack">DA</div>
+        <a href="#/home" className={route.kind === 'home' ? 'on' : ''} title="Início"><I n="home" /></a>
+        <a href="#/inbox" className={route.kind === 'inbox' ? 'on' : ''} title="Caixa de entrada"><I n="inbox" />{unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}</a>
+        <a href="#/atividade" className={route.kind === 'atividade' ? 'on' : ''} title="Atividade da equipe"><I n="pulse" /></a>
+        <a href="#/pessoas" className={route.kind === 'pessoas' ? 'on' : ''} title="Pessoas"><I n="people" /></a>
+        <button onClick={() => setPalette(true)} title="Buscar (Ctrl K)"><I n="search" /></button>
+        <div className="bottom">
+          <button onClick={() => setTheme(dark ? 'light' : 'dark')} title={dark ? 'Tema claro' : 'Tema escuro'}><I n={dark ? 'sun' : 'moon'} /></button>
+          <MeMenu me={me} personal={personal} health={health} logout={logout} switchUser={() => { setUser(''); setUserState(''); }} setModal={setModal} />
+        </div>
+      </nav>
+
+      <aside className="side" aria-label="Espaços">
+        <div className="side-head">
+          <div className="ws">
+            <span className="wsl">DA</span>
+            <div style={{ minWidth: 0 }}><b>Developer Attack</b><small>{S.users.filter(u => u.active).length} pessoas · {S.spaces.length} espaço{S.spaces.length > 1 ? 's' : ''}</small></div>
           </div>
-          <div className="me">
-            <span className="feed-av">{user.slice(0, 2).toUpperCase()}</span>
-            <span>{user}</span>
-            <button className="lk" onClick={() => { setUser(''); setUserState(''); }}>trocar</button>
-            {health?.authRequired && <button className="lk" onClick={logout}>sair</button>}
+          <button className="ibtn menu-btn" onClick={() => setSideOpen(false)} aria-label="Fechar menu"><I n="x" /></button>
+        </div>
+        <button className="side-search" onClick={() => setPalette(true)}><I n="search" />Buscar…<kbd>Ctrl K</kbd></button>
+        <div className="side-nav">
+          <a className={'nitem ' + (route.kind === 'home' ? 'on' : '')} href="#/home"><I n="home" />Início</a>
+          <a className={'nitem ' + (route.kind === 'inbox' ? 'on' : '')} href="#/inbox"><I n="inbox" />Caixa de entrada{unread > 0 && <span className="pill">{unread}</span>}</a>
+          <a className={'nitem ' + (route.kind === 'atividade' ? 'on' : '')} href="#/atividade"><I n="pulse" />Atividade</a>
+          <a className={'nitem ' + (route.kind === 'pessoas' ? 'on' : '')} href="#/pessoas"><I n="people" />Pessoas<span className="cnt">{S.users.filter(u => u.active).length}</span></a>
+        </div>
+        <div className="side-scroll">
+          <div className="sec-h">Espaços
+            {!guest && <button className="ibtn" title="Novo espaço" onClick={() => setModal({ kind: 'space' })}><I n="plus" /></button>}
           </div>
-          <button className="sbtn" onClick={() => showMsg(msgNaila(S))}>Mensagem para a Naila</button>
-          <button className="sbtn" onClick={() => setModal({ kind: 'backup' })}>Backup e importação</button>
-          <button className="sbtn" onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? '' : 'dark')}>
-            Tema: {theme === 'dark' ? 'escuro' : theme === 'light' ? 'claro' : 'automático'}
-          </button>
+          <div className="tree">
+            {S.spaces.map(sp => {
+              const k = 's' + sp.id;
+              const folders = S.folders.filter(f => f.space_id === sp.id);
+              const loose = S.lists.filter(l => l.space_id === sp.id && !l.folder_id);
+              const pages = pagesOf(S, sp.id);
+              return (
+                <div key={sp.id}>
+                  <div className={'tnode ' + (route.kind === 's' && +route.a === sp.id ? 'on' : '')}>
+                    <button className={'tw ' + (isOpen(k) ? 'open' : '')} onClick={() => toggle(k)} aria-label="Expandir"><I n="chev" /></button>
+                    <a href={'#/s/' + sp.id} className="lbl" style={{ color: 'inherit', textDecoration: 'none', display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+                      <span className="sp-ic" style={{ background: sp.color || '#7b68ee' }}>{sp.name[0]?.toUpperCase()}</span><span className="lbl">{sp.name}</span>
+                    </a>
+                    {!guest && <MoreMenu items={spaceMenu(sp)} icon="plus" title="Criar no espaço" />}
+                  </div>
+                  {isOpen(k) && (
+                    <>
+                      {folders.map(f => {
+                        const fk = 'f' + f.id;
+                        return (
+                          <div key={f.id}>
+                            <div className="tnode" style={{ paddingLeft: 24 }}>
+                              <button className={'tw ' + (isOpen(fk) ? 'open' : '')} onClick={() => toggle(fk)} aria-label="Expandir"><I n="chev" /></button>
+                              <button className="lbl" style={{ display: 'flex', gap: 8, alignItems: 'center', textAlign: 'left' }} onClick={() => toggle(fk)}>
+                                <I n="folder" className="fd-ic" /><span className="lbl">{f.name}</span>
+                              </button>
+                              {!guest && <MoreMenu items={folderMenu(sp, f)} />}
+                            </div>
+                            {isOpen(fk) && S.lists.filter(l => l.folder_id === f.id).map(l => listNode(l, 2))}
+                          </div>
+                        );
+                      })}
+                      {loose.map(l => listNode(l, 1))}
+                      {pages.map(p => (
+                        <a key={'p' + p.id} href={'#/p/' + p.id} className={'tnode ' + (route.kind === 'p' && +route.a === p.id ? 'on' : '')} style={{ paddingLeft: 24, textDecoration: 'none' }}>
+                          <span className="tw" /><I n="doc" className="ls-ic" /><span className="lbl">{p.title}</span>
+                        </a>
+                      ))}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="side-foot">
+          <span className={'live ' + (conn === 'live' ? '' : 'off')}><i />{conn === 'live' ? 'Ao vivo' : conn === 'connecting' ? 'Conectando…' : 'Reconectando…'}</span>
+          {running && <button className="chip ok" style={{ marginLeft: 'auto' }} onClick={() => setOpenId(running.id)} title={running.t}><I n="clock" size={12} />{running.id} · {fmtDur(now - running.time.find(e => !e.end).start)}</button>}
         </div>
       </aside>
 
-      <main id="main">
-        <header className="top">
-          <div className="toprow">
-            <button className="menu" onClick={() => setMenu(m => !m)} aria-label="Abrir menu">☰</button>
-            <div><h1>{VIEWS[view]}</h1><div className="sub">{sub}</div></div>
-            <div className="right">
-              <button className="btn kbd-btn" onClick={() => setPalette(true)} title="Buscar e comandos">Buscar <kbd>Ctrl K</kbd></button>
-              <button className="btn" onClick={undo} title="Desfazer a última mudança">Desfazer</button>
-              <button className="btn pri" onClick={newTask}>+ Nova atividade</button>
-            </div>
-          </div>
-          <nav className="tabs">
-            {TABS.map(v => <a key={v} href={'#' + v} className={view === v ? 'on' : ''}>{{ visao: 'Visão geral', lista: 'Lista', quadro: 'Quadro', cronograma: 'Cronograma', sla: 'SLA', aceite: 'Aceite', atividade: 'Atividade', ata: 'Ata' }[v]}</a>)}
-          </nav>
-        </header>
-        <section className="view on" key={view}>
-          {view === 'visao' && <Visao open={open} goTela={goTela} />}
-          {view === 'lista' && <Lista open={open} f={f} setF={setF} />}
-          {view === 'quadro' && <Quadro open={open} f={f} setF={setF} />}
-          {view === 'cronograma' && <Cronograma showMsg={showMsg} />}
-          {view === 'sla' && <Sla open={open} />}
-          {view === 'aceite' && <Aceite open={open} />}
-          {view === 'pendencias' && <Pendencias open={open} />}
-          {view === 'atividade' && <Feed open={open} />}
-          {view === 'ata' && <Ata />}
-          {view === 'transcricao' && <Transcricao at={arg} />}
-        </section>
+      <main className="main">
+        <Main route={route} S={S} open={open} newTask={newTask} setModal={setModal} confirm={confirm} prompt={prompt} showMsg={showMsg}
+          undo={undo} setSideOpen={setSideOpen} guest={guest} isAdmin={isAdmin} listMenu={listMenu} />
       </main>
 
-      <Drawer id={openId} close={() => setOpenId(null)} confirm={confirm} />
-      {modal && <Modal modal={modal} close={() => setModal(null)} />}
-      {palette && <Palette close={() => setPalette(false)} open={open} go={go} newTask={newTask} showMsg={() => showMsg(msgNaila(S))} />}
+      {openId && <TaskModal id={openId} close={() => setOpenId(null)} open={open} confirm={confirm} />}
+      {modal && <Modals modal={modal} close={() => setModal(null)} setModal={setModal} />}
+      {palette && <Palette close={() => setPalette(false)} open={open} newTask={newTask} setModal={setModal} />}
       <Toast toast={toast} setToast={setToast} undo={undo} />
-      {menu && <div className="scrim on" style={{ zIndex: 9 }} onClick={() => setMenu(false)} />}
-      <Pct pct={pctDone(sc)} />
+      {sideOpen && <div className="scrim" style={{ zIndex: 45 }} onClick={() => setSideOpen(false)} />}
     </div>
+  );
+}
+
+function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, undo, setSideOpen, guest, isAdmin, listMenu }) {
+  const top = (crumbs, actions, tabs) => (
+    <header className="top">
+      <div className="topbar">
+        <button className="ibtn menu-btn" onClick={() => setSideOpen(true)} aria-label="Abrir menu"><I n="menu" /></button>
+        <div className="crumbs">{crumbs}</div>
+        <div className="actions">
+          {actions}
+          <button className="btn sm ghost" onClick={undo} title="Desfazer a última mudança"><I n="undo" size={15} />Desfazer</button>
+          {!guest && <button className="btn sm pri" onClick={() => newTask()}><I n="plus" size={15} />Tarefa</button>}
+        </div>
+      </div>
+      {tabs}
+    </header>
+  );
+  const k = route.kind;
+  if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} /></>;
+  if (k === 'atividade') return <>{top(<b>Atividade da equipe</b>)}<Feed open={open} /></>;
+  if (k === 'pessoas') return <>{top(<b>Pessoas e permissões</b>)}<People isAdmin={isAdmin} confirm={confirm} /></>;
+  if (k === 's') {
+    const sp = spaceById(S, +route.a);
+    if (!sp) return <>{top(<b>Espaço não encontrado</b>)}</>;
+    return <>{top(<><span className="sp-ic" style={{ background: sp.color }}>{sp.name[0]}</span><b>{sp.name}</b></>)}<SpaceView sp={sp} setModal={setModal} prompt={prompt} guest={guest} /></>;
+  }
+  if (k === 'p') {
+    const p = S.pages.find(x => x.id === +route.a);
+    if (!p) return <>{top(<b>Página não encontrada</b>)}</>;
+    const sp = spaceById(S, p.space_id);
+    return (
+      <>
+        {top(<><a href={'#/s/' + sp.id}>{sp.name}</a><span className="sep">/</span><b>{p.title}</b></>)}
+        <PageView key={p.id} p={p} arg={route.b} confirm={confirm} guest={guest} />
+      </>
+    );
+  }
+  if (k === 'l') {
+    const l = listById(S, +route.a);
+    if (!l) return <>{top(<b>Lista não encontrada</b>)}<div className="pad"><a href="#/home">Voltar ao início</a></div></>;
+    const path = pathOf(S, l.id);
+    const view = route.b || (l.kind === 'radar' ? 'visao' : 'lista');
+    const crumbs = path.map((x, i) => (
+      i === path.length - 1
+        ? <b key="l">{x.name}</b>
+        : <span key={i} style={{ display: 'contents' }}>
+          {i === 0 ? <a href={'#/s/' + x.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span className="sp-ic" style={{ background: x.color }}>{x.name[0]}</span>{x.name}</a> : <span>{x.name}</span>}
+          <span className="sep">/</span>
+        </span>
+    ));
+    return <ListPage key={l.id} l={l} view={view} open={open} top={top} crumbs={crumbs} newTask={newTask} setModal={setModal} showMsg={showMsg} listMenu={listMenu} guest={guest} />;
+  }
+  return <>{top(<b>Início</b>)}<Home open={open} newTask={newTask} /></>;
+}
+
+function MeMenu({ me, personal, health, logout, switchUser, setModal }) {
+  const [a, setA] = useState(null);
+  const { S } = useApp();
+  const u = S.users.find(x => x.id === me?.id) || { name: me?.name || '?', color: '#8a8f98' };
+  return (
+    <>
+      <button className="me" onClick={e => setA(a ? null : e.currentTarget)} title={u.name} style={{ padding: 0 }}><Avatar u={u} /></button>
+      {a && (
+        <Pop anchor={a} onClose={() => setA(null)} width={260}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 8px 10px' }}>
+            <Avatar u={u} size="lg" />
+            <div><b style={{ display: 'block' }}>{u.name}</b><span className="note">{{ admin: 'Administrador', member: 'Membro', guest: 'Convidado' }[me?.role] || 'Membro'} · {personal ? 'conta própria' : 'acesso da equipe'}</span></div>
+          </div>
+          <hr />
+          {!personal && <button className="opt" onClick={() => { setA(null); switchUser(); }}><I n="user" />Trocar de pessoa</button>}
+          {personal && <button className="opt" onClick={() => { setA(null); setModal({ kind: 'password' }); }}><I n="key" />Trocar minha senha</button>}
+          <button className="opt" onClick={() => { setA(null); setModal({ kind: 'backup' }); }}><I n="download" />Backup e importação</button>
+          {health?.authRequired && <><hr /><button className="opt danger" onClick={() => { setA(null); logout(); }}><I n="logout" />Sair</button></>}
+        </Pop>
+      )}
+    </>
   );
 }
 
 /** Explica o erro de conexão conforme o ambiente (Vercel ou computador local). */
 function ServerHint({ error }) {
   const local = /^(localhost|127.|192.168.|10.)/.test(location.hostname);
-  if (!local && /404/.test(error || '')) {
-    return <>A API não foi publicada. Na Vercel, abra <b>Settings → Build and Deployment</b>, defina <b>Root Directory = sistema</b> e <b>Framework Preset = Other</b>, e faça <b>Redeploy</b>.</>;
-  }
+  if (!local && /404/.test(error || '')) return <>A API não foi publicada. Na Vercel, defina <b>Root Directory = sistema</b> e faça <b>Redeploy</b>.</>;
   if (!local) return <>Confira os <b>Logs</b> do projeto na Vercel e as variáveis <code>APP_PASSWORD</code> e <code>DATABASE_URL</code>.</>;
   return <>Inicie o servidor com <code>npm run dev</code> ou <code>npm start</code> na pasta <code>sistema</code>.</>;
-}
-
-const NavA = ({ v, cur, n, children }) => (
-  <a href={'#' + v} className={cur === v ? 'on' : ''}>{children}{n !== undefined && n !== '' && <span className="n">{n}</span>}</a>
-);
-
-function Pct({ pct }) {
-  useEffect(() => { document.title = `${pct}% · Developer Attack Vinicius`; }, [pct]);
-  return null;
-}
-
-function LoginGate() {
-  const { login } = useApp();
-  const [pw, setPw] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async e => {
-    e.preventDefault();
-    if (!pw) return;
-    setBusy(true); setErr('');
-    try { await login(pw); } catch (x) { setErr(x.message); setBusy(false); }
-  };
-  return (
-    <div className="boot">
-      <div className="logo big">DA</div>
-      <h1>Developer Attack Vinicius</h1>
-      <p className="muted">Painel dos ajustes do Radar de Talentos. Digite a senha da equipe para entrar.</p>
-      <form onSubmit={submit} className="who">
-        <input className="btn inp" type="password" autoFocus value={pw} onChange={e => setPw(e.target.value)} placeholder="Senha de acesso" aria-label="Senha de acesso" autoComplete="current-password" />
-        <button className="btn pri" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-      </form>
-      {err && <p style={{ color: 'var(--red)', margin: 0 }}>{err}</p>}
-    </div>
-  );
-}
-
-function UserGate({ onDone }) {
-  const [n, setN] = useState('');
-  return (
-    <div className="boot">
-      <div className="logo big">DA</div>
-      <h1>Developer Attack Vinicius</h1>
-      <p className="muted">Painel dos ajustes do Radar de Talentos. Diga quem está usando: o nome aparece no histórico e no feed da equipe.</p>
-      <div className="who">
-        {['Vinícius', 'Naila'].map(x => <button key={x} className="btn pri" onClick={() => onDone(x)}>Sou {x}</button>)}
-      </div>
-      <form onSubmit={e => { e.preventDefault(); if (n.trim()) onDone(n.trim()); }} className="who">
-        <input className="btn inp" value={n} onChange={e => setN(e.target.value)} placeholder="Ou digite outro nome" aria-label="Seu nome" />
-        <button className="btn">Entrar</button>
-      </form>
-    </div>
-  );
 }
 
 function Toast({ toast, setToast, undo }) {
   useEffect(() => {
     if (!toast) return;
-    const tm = setTimeout(() => setToast(null), toast.remote ? 7000 : 5000);
+    const tm = setTimeout(() => setToast(null), toast.remote ? 7000 : 4500);
     return () => clearTimeout(tm);
   }, [toast, setToast]);
   if (!toast) return null;
   return (
-    <div className={'toast on ' + (toast.error ? 'err' : toast.remote ? 'remote' : '')} role="status">
+    <div className={'toast ' + (toast.error ? 'err' : '')} role="status">
       {toast.remote && <span className="live-dot" />}
+      {toast.error && <I n="warn" size={16} />}
       <span>{toast.msg}</span>
       {toast.undo && <button onClick={() => { setToast(null); undo(); }}>Desfazer</button>}
-    </div>
-  );
-}
-
-function Modal({ modal, close }) {
-  const { S, act, notify } = useApp();
-  const [txt, setTxt] = useState(modal.txt || '');
-  const [err, setErr] = useState('');
-  const box = useRef(null);
-  useEffect(() => { box.current?.querySelector('button, textarea')?.focus(); }, []);
-  const copy = v => navigator.clipboard.writeText(v).then(() => notify('Copiado'), () => notify('Não foi possível copiar: selecione e copie.', { error: true }));
-  const download = () => { location.href = '/api/export'; };
-  const importIt = async () => {
-    let r;
-    try { r = JSON.parse(txt); } catch { setErr('JSON inválido.'); return; }
-    try { await act(() => api.importState(r), 'Backup importado', { rethrow: true }); close(); } catch (e) { setErr(e.message); }
-  };
-  const readFile = file => file && file.text().then(setTxt);
-
-  return (
-    <div className="modal on" onClick={e => e.target === e.currentTarget && close()}>
-      <div className="mbox" ref={box} role="dialog" aria-modal="true">
-        {modal.kind === 'msg' && (
-          <>
-            <h3>Mensagem para a Naila</h3>
-            <p className="muted">Texto pronto para colar no WhatsApp ou e-mail, junto com o link deste painel.</p>
-            <textarea readOnly value={modal.txt} />
-            <div className="mrow"><button className="btn pri" onClick={() => copy(modal.txt)}>Copiar mensagem</button><button className="btn" onClick={close}>Fechar</button></div>
-          </>
-        )}
-        {modal.kind === 'confirm' && (
-          <>
-            <h3>{modal.title}</h3><p>{modal.body}</p><p className="muted">Você pode desfazer logo em seguida.</p>
-            <div className="mrow">
-              <button className="btn pri danger" onClick={() => { close(); modal.run(); }}>{modal.danger}</button>
-              <button className="btn" onClick={close}>Cancelar</button>
-            </div>
-          </>
-        )}
-        {modal.kind === 'backup' && (
-          <>
-            <h3>Backup e importação</h3>
-            <p className="muted">Baixe o backup completo (JSON). Para restaurar, escolha um arquivo ou cole o conteúdo e clique em Importar. Importar também aceita o backup do painel antigo (HTML).</p>
-            <div className="mrow">
-              <button className="btn pri" onClick={download}>Baixar backup</button>
-              <button className="btn" onClick={() => copy(JSON.stringify(S))}>Copiar JSON</button>
-              <label className="btn">Escolher arquivo<input type="file" accept=".json,application/json" hidden onChange={e => readFile(e.target.files[0])} /></label>
-            </div>
-            <textarea value={txt} onChange={e => { setTxt(e.target.value); setErr(''); }} placeholder="Cole aqui um backup JSON para importar" />
-            {err && <p style={{ color: 'var(--red)' }}>{err}</p>}
-            <div className="mrow">
-              <button className="btn" disabled={!txt.trim()} onClick={importIt}>Importar</button>
-              <button className="btn" onClick={() => { close(); act(() => api.reset(), 'Painel restaurado para o conteúdo original da ata'); }}>Restaurar conteúdo original da ata</button>
-              <button className="btn" onClick={close}>Fechar</button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Paleta de comandos (Ctrl+K): busca atividades, telas e ações. */
-function Palette({ close, open, go, newTask, showMsg }) {
-  const { S, undo } = useApp();
-  const [q, setQ] = useState('');
-  const [i, setI] = useState(0);
-  const items = useMemo(() => {
-    const acts = [
-      { k: 'Nova atividade', hint: 'N', run: newTask },
-      { k: 'Mensagem para a Naila', hint: 'ação', run: showMsg },
-      { k: 'Desfazer a última mudança', hint: 'ação', run: undo },
-      ...Object.entries(VIEWS).map(([v, n]) => ({ k: 'Ir para ' + n, hint: 'tela', run: () => go(v) })),
-    ];
-    const tasks = S.tasks.map(t => ({ k: `${t.id} · ${t.t}`, hint: t.tela, run: () => open(t.id), body: t.d }));
-    const ql = q.trim().toLowerCase();
-    const all = [...tasks, ...acts];
-    if (!ql) return [...acts.slice(0, 3), ...tasks.filter(t => S.tasks.find(x => x.id === t.k.split(' ')[0])?.status !== 'done').slice(0, 8)];
-    const words = ql.split(/\s+/);
-    return all.filter(x => words.every(w => (x.k + ' ' + x.hint + ' ' + (x.body || '')).toLowerCase().includes(w))).slice(0, 12);
-  }, [q, S, open, go, newTask, showMsg, undo]);
-  useEffect(() => setI(0), [q]);
-  const run = x => { close(); x.run(); };
-  return (
-    <div className="modal on pal-wrap" onClick={e => e.target === e.currentTarget && close()}>
-      <div className="pal" role="dialog" aria-label="Paleta de comandos">
-        <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar atividade, tela ou ação…"
-          onKeyDown={e => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setI(x => Math.min(items.length - 1, x + 1)); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); setI(x => Math.max(0, x - 1)); }
-            else if (e.key === 'Enter' && items[i]) run(items[i]);
-          }} />
-        <div className="pal-list">
-          {items.length ? items.map((x, j) => (
-            <button key={x.k} className={j === i ? 'on' : ''} onMouseEnter={() => setI(j)} onClick={() => run(x)}>
-              <span>{x.k}</span><small>{x.hint}</small>
-            </button>
-          )) : <p className="muted" style={{ padding: 12 }}>Nada encontrado.</p>}
-        </div>
-        <div className="pal-foot note">↑↓ navegar · Enter abrir · Esc fechar</div>
-      </div>
+      <button onClick={() => setToast(null)} aria-label="Fechar" style={{ color: '#aaa' }}><I n="x" size={14} /></button>
     </div>
   );
 }

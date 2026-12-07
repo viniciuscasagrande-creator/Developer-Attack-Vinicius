@@ -1,55 +1,254 @@
-// Peças visuais reutilizadas em todas as telas.
-import { PN, RESP, STATUS, TCOL, VAL, fD, isLate, dueOf, prio, sla } from '@shared/domain.js';
+// Peças visuais e seletores em linha (status, responsáveis, prioridade, tags, datas) reutilizados em todas as visões.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { prio, PRIO_IMPURG, VAL } from '@shared/domain.js';
 import { useApp } from './store.jsx';
 import { api } from './api.js';
+import I from './icons.jsx';
+import {
+  PRIOS, prioInfo, userById, tagById, tagsOfSpace, listOfTask, statusesOfTask, statusOfTask, dueT, isLateT, isDoneT, friendlyDay, initials, COLORS,
+} from './model.js';
 
-export const ChipSt = ({ k }) => <span className={'chip st-' + k}>{(STATUS.find(s => s.k === k) || STATUS[0]).n}</span>;
-export const ChipP = ({ p }) => <span className={'chip ' + p} title={PN[p]}>{p}</span>;
-export const ChipSla = ({ s }) => <span className={'chip sla-' + s.st}>{s.lab}</span>;
-export const ChipTela = ({ tela }) => {
-  const c = TCOL[tela] || '#888';
-  return <span className="chip" style={{ background: `color-mix(in srgb, ${c} 15%, transparent)`, color: c }}>{tela}</span>;
-};
-export const Avatar = ({ r }) => <span className={'av ' + r} title={RESP[r] || ''}>{r}</span>;
-export const ValChip = ({ v }) => {
-  const m = { pendente: ['st-backlog', 'Pendente'], validacao: ['st-review', 'Em validação'], aprovada: ['st-done', 'Aprovada'], reprovada: ['st-blocked', 'Reprovada'] }[v];
-  return m ? <span className={'chip ' + m[0]}>{m[1]}</span> : null;
-};
-export const Bar = ({ pct, color = 'var(--grn)', style }) => (
-  <div className="bar" style={style} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-    <i style={{ width: Math.max(0, Math.min(100, pct)) + '%', background: color }} />
-  </div>
-);
-
-export function StatusSelect({ t }) {
-  const { act } = useApp();
+// ---------- popover ----------
+export function Pop({ anchor, onClose, children, width, align = 'left' }) {
+  const ref = useRef(null);
+  const [pos, setPos] = useState({ left: -9999, top: -9999 });
+  useLayoutEffect(() => {
+    if (!anchor || !ref.current) return;
+    const a = anchor.getBoundingClientRect(), p = ref.current.getBoundingClientRect();
+    let left = align === 'right' ? a.right - p.width : a.left;
+    let top = a.bottom + 6;
+    if (left + p.width > innerWidth - 8) left = innerWidth - p.width - 8;
+    if (top + p.height > innerHeight - 8) top = Math.max(8, a.top - p.height - 6);
+    setPos({ left: Math.max(8, left), top });
+  }, [anchor, align]);
+  useEffect(() => {
+    const down = e => { if (ref.current && !ref.current.contains(e.target) && !anchor?.contains(e.target)) onClose(); };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const t = setTimeout(() => addEventListener('mousedown', down), 0);
+    addEventListener('keydown', key, true);
+    return () => { clearTimeout(t); removeEventListener('mousedown', down); removeEventListener('keydown', key, true); };
+  }, [anchor, onClose]);
+  if (!anchor) return null;
+  return createPortal(
+    <div className="pop" ref={ref} style={{ ...pos, width }} onClick={e => e.stopPropagation()} role="menu">{children}</div>,
+    document.body,
+  );
+}
+/** Botão que abre um popover. render(close) devolve o conteúdo. */
+export function PopBtn({ className, title, children, render, width, align, disabled, ...rest }) {
+  const [a, setA] = useState(null);
   return (
-    <select className={'stsel st-' + t.status} value={t.status} aria-label={'Status de ' + t.id}
-      onClick={e => e.stopPropagation()}
-      onChange={e => { const v = e.target.value; act(() => api.setStatus(t.id, v), `${t.id}: ${STATUS.find(s => s.k === v).n}`); }}>
-      {STATUS.map(s => <option key={s.k} value={s.k}>{s.n}</option>)}
-    </select>
+    <>
+      <button type="button" className={className} title={title} disabled={disabled} {...rest}
+        onClick={e => { e.stopPropagation(); setA(a ? null : e.currentTarget); }}>{children}</button>
+      {a && <Pop anchor={a} onClose={() => setA(null)} width={width} align={align}>{render(() => setA(null))}</Pop>}
+    </>
+  );
+}
+function FilterInput({ q, setQ, ph }) {
+  return <div className="pf"><input className="inp" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={ph} /></div>;
+}
+
+// ---------- peças ----------
+export const Avatar = ({ u, size = '', title }) => (u
+  ? <span className={'av ' + size} style={{ background: u.color || '#8a8f98' }} title={title ?? u.name}>{initials(u.name)}</span>
+  : <span className={'av empty ' + size} title="Sem responsável"><I n="user" size={12} /></span>);
+
+export function Avatars({ ids, max = 3, size = '' }) {
+  const { S } = useApp();
+  const us = ids.map(id => userById(S, id)).filter(Boolean);
+  if (!us.length) return <Avatar u={null} size={size} />;
+  return (
+    <span className="avs">
+      {us.slice(0, max).map(u => <Avatar key={u.id} u={u} size={size} />)}
+      {us.length > max && <span className={'av ' + size} style={{ background: 'var(--faint)' }}>+{us.length - max}</span>}
+    </span>
   );
 }
 
-export const ValSelect = ({ value, onChange, id }) => (
-  <select value={value} onChange={e => onChange(e.target.value)} aria-label={'Validação da etapa ' + id}>
+export const Tag = ({ g }) => (g ? <span className="tag" style={{ '--c': g.color || '#8a8f98' }}>{g.name}</span> : null);
+export const Dot = ({ c, round }) => <i className={'dot ' + (round ? 'round' : '')} style={{ '--c': c }} />;
+export const Meter = ({ v, c, style }) => <span className="meter" style={style}><i style={{ width: Math.max(0, Math.min(100, v)) + '%', '--c': c }} /></span>;
+export const Check = ({ on, onClick, label }) => (
+  <button type="button" className={'check ' + (on ? 'on' : '')} onClick={e => { e.stopPropagation(); onClick?.(); }} aria-label={label} aria-pressed={on}><I n="check" /></button>
+);
+export const Box = ({ on, onClick, label }) => (
+  <button type="button" className={'box ' + (on ? 'on' : '')} onClick={e => { e.stopPropagation(); onClick?.(); }} aria-label={label} aria-pressed={on}><I n="check" /></button>
+);
+export const Empty = ({ icon = 'layers', title, children }) => (
+  <div className="empty"><div className="empty-ill"><I n={icon} /></div><div className="big">{title}</div><div>{children}</div></div>
+);
+export const SlaChip = ({ s }) => {
+  const cls = { ok: 'ok', met: 'ok', risk: 'warn', wait: 'info', breach: 'bad', late: 'bad' }[s.st] || '';
+  return <span className={'chip ' + cls}>{s.lab}</span>;
+};
+export const ValChip = ({ v }) => {
+  const m = { pendente: ['', 'Pendente'], validacao: ['warn', 'Em validação'], aprovada: ['ok', 'Aprovada'], reprovada: ['bad', 'Reprovada'] }[v];
+  return m ? <span className={'chip ' + m[0]}>{m[1]}</span> : null;
+};
+export const ValSelect = ({ value, onChange }) => (
+  <select value={value} onChange={e => onChange(e.target.value)} aria-label="Validação">
     {VAL.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
   </select>
 );
 
-/** Linha compacta usada na visão geral. */
-export function MiniRow({ t, showDue, onOpen }) {
-  const { S, now } = useApp();
-  const s = sla(t, S.cfg, now), d = dueOf(t, S.etapas);
+// ---------- seletores em linha ----------
+export function StatusBtn({ t, compact }) {
+  const { S, act } = useApp();
+  const st = statusOfTask(S, t);
+  const list = statusesOfTask(S, t);
   return (
-    <button className={'row mini ' + (t.status === 'done' ? 'done' : '')} onClick={() => onOpen(t.id)}>
-      <span className="id">{t.id}</span>
-      <span className="tt">{t.t}</span>
-      {showDue ? <span className={'due ' + (isLate(t, S.etapas, now) ? 'late' : '')}>{d ? fD(+d) : '—'}</span> : <ChipSt k={t.status} />}
-      <ChipSla s={s} />
-    </button>
+    <PopBtn className={'stbtn ' + (compact ? 'compact' : '')} style={{ '--c': st.c }} title={compact ? st.n + ' · mudar status' : 'Mudar status'} width={240}
+      render={close => (
+        <>
+          <div className="ph">Status</div>
+          {list.map(s => (
+            <button key={s.k} className={'opt ' + (s.k === t.status ? 'sel' : '')} onClick={() => { close(); if (s.k !== t.status) act(() => api.setStatus(t.id, s.k), `${t.id}: ${s.n}`); }}>
+              <Dot c={s.c} />{s.n}{s.k === t.status && <span className="ck"><I n="check" /></span>}
+            </button>
+          ))}
+        </>
+      )}>
+      <span>{compact ? '' : st.n}</span>
+    </PopBtn>
   );
 }
 
-export { prio };
+export function PrioFlag({ t, label = true }) {
+  const p = prioInfo(t);
+  return <span className="flag" style={{ '--c': p.c }}><I n="flag" />{label && p.n}</span>;
+}
+export function PrioBtn({ t, className = 'cell-btn' }) {
+  const { act } = useApp();
+  return (
+    <PopBtn className={className} title="Prioridade" width={200}
+      render={close => (
+        <>
+          <div className="ph">Prioridade</div>
+          {PRIOS.map(p => (
+            <button key={p.k} className={'opt ' + (prio(t) === p.k ? 'sel' : '')} onClick={() => { close(); act(() => api.updateTask(t.id, { priority: p.k }), `${t.id}: prioridade ${p.n}`); }}>
+              <span className="flag" style={{ '--c': p.c }}><I n="flag" /></span>{p.n}<span className="faint" style={{ marginLeft: 'auto', fontSize: 11 }}>{p.k} · imp {PRIO_IMPURG[p.k][0]} × urg {PRIO_IMPURG[p.k][1]}</span>
+            </button>
+          ))}
+        </>
+      )}>
+      <PrioFlag t={t} />
+    </PopBtn>
+  );
+}
+
+export function UsersPicker({ selected, onChange, close }) {
+  const { S } = useApp();
+  const [q, setQ] = useState('');
+  const us = S.users.filter(u => u.active && u.name.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <>
+      <FilterInput q={q} setQ={setQ} ph="Buscar pessoa…" />
+      {us.map(u => {
+        const on = selected.includes(u.id);
+        return (
+          <button key={u.id} className={'opt ' + (on ? 'sel' : '')} onClick={() => onChange(on ? selected.filter(x => x !== u.id) : [...selected, u.id])}>
+            <Avatar u={u} size="sm" />{u.name}{on && <span className="ck"><I n="check" /></span>}
+          </button>
+        );
+      })}
+      {selected.length > 0 && <><hr /><button className="opt" onClick={() => { onChange([]); close?.(); }}><I n="x" />Remover todos</button></>}
+    </>
+  );
+}
+export function AssigneeBtn({ t, className = 'cell-btn', size = '' }) {
+  const { act } = useApp();
+  return (
+    <PopBtn className={className} title="Responsáveis" width={260}
+      render={close => <UsersPicker selected={t.assignees} close={close} onChange={ids => act(() => api.setAssignees(t.id, ids), null)} />}>
+      <Avatars ids={t.assignees} size={size} />
+    </PopBtn>
+  );
+}
+
+export function TagsPicker({ spaceId, selected, onChange }) {
+  const { S, act } = useApp();
+  const [q, setQ] = useState('');
+  const all = tagsOfSpace(S, spaceId);
+  const tags = all.filter(g => g.name.toLowerCase().includes(q.toLowerCase()));
+  const exact = all.some(g => g.name.toLowerCase() === q.trim().toLowerCase());
+  const create = async () => {
+    const r = await act(() => api.createTag({ space_id: spaceId, name: q.trim(), color: COLORS[all.length % COLORS.length] }), 'Tag criada', { undoable: false });
+    if (r?.id) { onChange([...selected, r.id]); setQ(''); }
+  };
+  return (
+    <>
+      <FilterInput q={q} setQ={setQ} ph="Buscar ou criar tag…" />
+      {tags.map(g => {
+        const on = selected.includes(g.id);
+        return (
+          <button key={g.id} className={'opt ' + (on ? 'sel' : '')} onClick={() => onChange(on ? selected.filter(x => x !== g.id) : [...selected, g.id])}>
+            <Tag g={g} />{on && <span className="ck"><I n="check" /></span>}
+          </button>
+        );
+      })}
+      {q.trim() && !exact && <button className="opt" onClick={create}><I n="plus" />Criar tag “{q.trim()}”</button>}
+      {!tags.length && !q && <p className="note" style={{ padding: '4px 8px' }}>Nenhuma tag neste espaço.</p>}
+    </>
+  );
+}
+export function TagsBtn({ t, className = 'cell-btn' }) {
+  const { S, act } = useApp();
+  const l = listOfTask(S, t);
+  return (
+    <PopBtn className={className} title="Tags" width={260}
+      render={() => <TagsPicker spaceId={l.space_id} selected={t.tags} onChange={ids => act(() => api.setTags(t.id, ids), null)} />}>
+      {t.tags.length ? t.tags.map(id => <Tag key={id} g={tagById(S, id)} />) : <span className="faint">—</span>}
+    </PopBtn>
+  );
+}
+
+export function DueLabel({ t }) {
+  const { S, now } = useApp();
+  const d = dueT(S, t);
+  if (!d) return <span className="date none">—</span>;
+  const late = isLateT(S, t, now);
+  const soon = !late && !isDoneT(S, t) && +d - now < 2 * 864e5;
+  return <span className={'date ' + (late ? 'late' : soon ? 'soon' : '')} title={t.due ? 'Prazo próprio' : 'Prazo da etapa'}>{friendlyDay(+d, now)}</span>;
+}
+export function DueBtn({ t, className = 'cell-btn' }) {
+  const { act } = useApp();
+  return (
+    <PopBtn className={className} title="Prazo" width={240}
+      render={close => (
+        <>
+          <div className="ph">Prazo</div>
+          <div className="pf"><input className="inp" type="date" defaultValue={t.due} autoFocus onChange={e => { act(() => api.updateTask(t.id, { due: e.target.value }), 'Prazo salvo'); }} /></div>
+          {[['Hoje', 0], ['Amanhã', 1], ['Em 1 semana', 7]].map(([n, d]) => (
+            <button key={n} className="opt" onClick={() => { close(); const x = new Date(); x.setDate(x.getDate() + d); act(() => api.updateTask(t.id, { due: x.toISOString().slice(0, 10) }), 'Prazo: ' + n.toLowerCase()); }}>
+              <I n="cal" />{n}
+            </button>
+          ))}
+          {t.due && <><hr /><button className="opt" onClick={() => { close(); act(() => api.updateTask(t.id, { due: '' }), 'Prazo removido'); }}><I n="x" />Remover prazo</button></>}
+        </>
+      )}>
+      <DueLabel t={t} />
+    </PopBtn>
+  );
+}
+
+/** Menu "…" genérico: items = [{ icon, label, run, danger }] | 'hr'. */
+export function MoreMenu({ items, className = 'ibtn more', icon = 'more', title = 'Mais ações', width = 220 }) {
+  return (
+    <PopBtn className={className} title={title} width={width} align="right"
+      render={close => items.filter(Boolean).map((x, i) => (x === 'hr' ? <hr key={i} /> : (
+        <button key={i} className={'opt ' + (x.danger ? 'danger' : '')} onClick={() => { close(); x.run(); }}><I n={x.icon || 'edit'} />{x.label}</button>
+      )))}>
+      <I n={icon} />
+    </PopBtn>
+  );
+}
+
+export function ColorPick({ value, onChange }) {
+  return (
+    <div className="colors">
+      {COLORS.map(c => <button key={c} type="button" className={value === c ? 'on' : ''} style={{ background: c, '--c': c }} onClick={() => onChange(c)} aria-label={'Cor ' + c} />)}
+    </div>
+  );
+}

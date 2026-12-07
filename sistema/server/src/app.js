@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError } from './store.js';
-import { authConfig, isAuthed, checkPassword, sessionCookie, clearCookie } from './auth.js';
+import { authConfig, isAuthed, session, checkPassword, sessionCookie, clearCookie, hashPassword, verifyPassword } from './auth.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = join(here, '..', '..', 'client', 'dist');
@@ -23,36 +23,94 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   app.use(express.json({ limit: '5mb' }));
   app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-  const who = req => {
+  // Quem está agindo: conta individual (cookie) ou, com a senha da equipe/local, o nome escolhido (cabeçalho x-user).
+  const actor = async (req, store) => {
+    const ses = auth.required ? session(req, auth) : null;
+    if (ses?.uid) {
+      const u = await store.db.get('SELECT id, name, role, active FROM users WHERE id = ?', [ses.uid]);
+      if (u && u.active) return { ...u, personal: true };
+      return null;
+    }
     const raw = req.get('x-user');
-    if (!raw) return null;
-    try { return decodeURIComponent(raw).trim().slice(0, 60) || null; } catch { return null; }
+    let name = null;
+    try { name = raw ? decodeURIComponent(raw).trim().slice(0, 60) || null : null; } catch { name = null; }
+    const u = name ? await store.db.get('SELECT id, name, role, active FROM users WHERE name = ?', [name]) : null;
+    return u ? { ...u, personal: false } : { id: null, name, role: 'member', personal: false };
   };
-  // Encaminha erros de handlers assíncronos para o tratador de erros.
-  const h = fn => async (req, res, next) => {
-    try { await fn(req, res, await getStore()); } catch (e) { next(e); }
+  // Encaminha erros de handlers assíncronos para o tratador de erros. need: 'member' | 'admin'.
+  const RANK = { guest: 0, member: 1, admin: 2 };
+  const h = (fn, need = null) => async (req, res, next) => {
+    try {
+      const store = await getStore();
+      req.actor = await actor(req, store);
+      if (!req.actor) return res.status(401).json({ error: 'login' });
+      if (need && RANK[req.actor.role] < RANK[need]) {
+        throw new HttpError(403, need === 'admin' ? 'Só administradores podem fazer isso.' : 'Convidados só podem ver e comentar.');
+      }
+      await fn(req, res, store);
+    } catch (e) { next(e); }
   };
+  const who = req => req.actor?.name || null;
   const ok = async (res, store, extra = {}) => res.json({ ok: true, rev: (await store.meta()).rev, ...extra });
+  const M = 'member', A = 'admin';
 
   const api = express.Router();
 
   // ---------- abertas ----------
-  api.get('/health', h(async (req, res, store) => {
-    const authed = isAuthed(req, auth);
-    const base = { ok: true, realtime, authRequired: auth.required, authed, misconfigured: auth.misconfigured };
-    res.json(authed && !auth.misconfigured ? { ...base, ...(await store.meta()) } : base);
-  }));
+  api.get('/health', async (req, res, next) => {
+    try {
+      const authed = isAuthed(req, auth);
+      const base = { ok: true, realtime, authRequired: auth.required, authed, misconfigured: auth.misconfigured };
+      if (!authed || auth.misconfigured) return res.json(base);
+      const store = await getStore();
+      res.json({ ...base, ...(await store.meta()) });
+    } catch (e) { next(e); }
+  });
 
-  api.post('/login', async (req, res) => {
-    if (auth.misconfigured) return res.status(503).json({ error: 'Defina APP_PASSWORD nas variáveis de ambiente.' });
-    if (!auth.required) return res.json({ ok: true });
-    if (!checkPassword(req.body?.password || '', auth)) {
-      await new Promise(r => setTimeout(r, 600)); // freia tentativas em sequência
-      return res.status(401).json({ error: 'Senha incorreta.' });
-    }
-    res.set('Set-Cookie', sessionCookie(auth)).json({ ok: true });
+  // Login: { email, password } (conta individual) ou { password } (senha da equipe).
+  api.post('/login', async (req, res, next) => {
+    try {
+      if (auth.misconfigured) return res.status(503).json({ error: 'Defina APP_PASSWORD nas variáveis de ambiente.' });
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      if (email) {
+        const store = await getStore();
+        const u = await store.db.get('SELECT id, name, pass_hash, active FROM users WHERE email = ?', [email]);
+        if (!u || !u.active || !verifyPassword(password, u.pass_hash)) {
+          await new Promise(r => setTimeout(r, 600));
+          return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+        }
+        return res.set('Set-Cookie', sessionCookie(auth, u.id)).json({ ok: true, user: { id: u.id, name: u.name } });
+      }
+      if (!auth.required) return res.json({ ok: true });
+      if (!checkPassword(password, auth)) {
+        await new Promise(r => setTimeout(r, 600)); // freia tentativas em sequência
+        return res.status(401).json({ error: 'Senha incorreta.' });
+      }
+      res.set('Set-Cookie', sessionCookie(auth)).json({ ok: true });
+    } catch (e) { next(e); }
   });
   api.post('/logout', (_req, res) => res.set('Set-Cookie', clearCookie(auth)).json({ ok: true }));
+
+  // Convite: o link /convite/<token> mostra o nome e deixa a pessoa criar a própria senha.
+  api.get('/invite/:token', async (req, res, next) => {
+    try { const u = await (await getStore()).inviteUser(req.params.token); res.json({ name: u.name, email: u.email || '' }); } catch (e) { next(e); }
+  });
+  api.post('/invite/:token', async (req, res, next) => {
+    try {
+      const store = await getStore();
+      const u = await store.inviteUser(req.params.token);
+      const password = String(req.body?.password || '');
+      if (password.length < 8) throw new HttpError(400, 'A senha precisa de pelo menos 8 caracteres.');
+      const email = String(req.body?.email || u.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Informe um e-mail válido.');
+      const other = await store.db.get('SELECT id FROM users WHERE email = ? AND id <> ?', [email, u.id]);
+      if (other) throw new HttpError(400, 'Esse e-mail já está em uso.');
+      await store.db.run('UPDATE users SET email = ?, pass_hash = ? WHERE id = ?', [email, hashPassword(password), u.id]);
+      await store.consumeInvite(req.params.token);
+      res.set('Set-Cookie', sessionCookie(auth, u.id)).json({ ok: true, user: { id: u.id, name: u.name } });
+    } catch (e) { next(e); }
+  });
 
   // ---------- protegidas ----------
   api.use((req, res, next) => {
@@ -61,36 +119,93 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     next();
   });
 
-  api.get('/state', h(async (_req, res, store) => res.json(await store.getState())));
+  api.get('/me', h(async (req, res) => res.json({ id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal })));
+  api.get('/state', h(async (req, res, store) => res.json({ ...(await store.getState(store.db, { forUser: req.actor.id })), me: { id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal } })));
   api.get('/feed', h(async (req, res, store) => res.json(await store.feed(Math.min(500, parseInt(req.query.limit, 10) || 80)))));
-  api.get('/docs/:key', h(async (req, res, store) => {
-    const text = await store.doc(req.params.key);
-    if (text == null) throw new HttpError(404, 'Documento não encontrado.');
-    res.type('text/plain; charset=utf-8').send(text);
+  api.get('/pages/:id', h(async (req, res, store) => res.json(await store.page(+req.params.id))));
+  api.get('/attachments/:id', h(async (req, res, store) => {
+    const a = await store.attachment(+req.params.id);
+    const safe = a.name.replace(/[^\w.\- ]/g, '_');
+    res.set({ 'Content-Type': a.mime || 'application/octet-stream', 'Content-Disposition': `${req.query.dl ? 'attachment' : 'inline'}; filename="${safe}"`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" });
+    res.send(Buffer.from(a.data, 'base64'));
   }));
 
-  api.post('/tasks', h(async (req, res, store) => ok(res, store, { id: await store.createTask(req.body || {}, who(req)) })));
-  api.patch('/tasks/:id', h(async (req, res, store) => { await store.updateTask(req.params.id, req.body || {}, who(req)); await ok(res, store); }));
-  api.delete('/tasks/:id', h(async (req, res, store) => { await store.deleteTask(req.params.id, who(req)); await ok(res, store); }));
-  api.post('/tasks/:id/status', h(async (req, res, store) => { await store.setStatus(req.params.id, req.body?.status, who(req)); await ok(res, store); }));
-  api.post('/tasks/:id/subtasks', h(async (req, res, store) => { await store.addSub(req.params.id, req.body?.t, who(req)); await ok(res, store); }));
-  api.patch('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.toggleSub(req.params.id, +req.params.sid, !!req.body?.ok, who(req)); await ok(res, store); }));
-  api.delete('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.deleteSub(req.params.id, +req.params.sid, who(req)); await ok(res, store); }));
+  // espaços / pastas / listas
+  api.post('/spaces', h(async (req, res, store) => ok(res, store, { id: await store.createSpace(req.body || {}, who(req)) }), M));
+  api.patch('/spaces/:id', h(async (req, res, store) => { await store.updateSpace(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/spaces/:id', h(async (req, res, store) => { await store.deleteSpace(+req.params.id, who(req)); await ok(res, store); }, A));
+  api.post('/folders', h(async (req, res, store) => ok(res, store, { id: await store.createFolder(req.body || {}, who(req)) }), M));
+  api.patch('/folders/:id', h(async (req, res, store) => { await store.updateFolder(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/folders/:id', h(async (req, res, store) => { await store.deleteFolder(+req.params.id, who(req)); await ok(res, store); }, A));
+  api.post('/lists', h(async (req, res, store) => ok(res, store, { id: await store.createList(req.body || {}, who(req)) }), M));
+  api.patch('/lists/:id', h(async (req, res, store) => { await store.updateList(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/lists/:id', h(async (req, res, store) => { await store.deleteList(+req.params.id, who(req)); await ok(res, store); }, A));
+  api.post('/tags', h(async (req, res, store) => ok(res, store, { id: await store.createTag(req.body || {}, who(req)) }), M));
+  api.patch('/tags/:id', h(async (req, res, store) => { await store.updateTag(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/tags/:id', h(async (req, res, store) => { await store.deleteTag(+req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/fields', h(async (req, res, store) => ok(res, store, { id: await store.createField(req.body || {}, who(req)) }), M));
+  api.patch('/fields/:id', h(async (req, res, store) => { await store.updateField(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/fields/:id', h(async (req, res, store) => { await store.deleteField(+req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/views', h(async (req, res, store) => ok(res, store, { id: await store.createView(req.body || {}, who(req)) }), M));
+  api.delete('/views/:id', h(async (req, res, store) => { await store.deleteView(+req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/pages', h(async (req, res, store) => ok(res, store, { id: await store.createPage(req.body || {}, who(req)) }), M));
+  api.patch('/pages/:id', h(async (req, res, store) => { await store.updatePage(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/pages/:id', h(async (req, res, store) => { await store.deletePage(+req.params.id, who(req)); await ok(res, store); }, M));
+
+  // tarefas
+  api.post('/tasks', h(async (req, res, store) => ok(res, store, { id: await store.createTask(req.body || {}, who(req)) }), M));
+  api.patch('/tasks/:id', h(async (req, res, store) => { await store.updateTask(req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/tasks/:id', h(async (req, res, store) => { await store.deleteTask(req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/status', h(async (req, res, store) => { await store.setStatus(req.params.id, req.body?.status, who(req)); await ok(res, store); }, M));
+  api.put('/tasks/:id/assignees', h(async (req, res, store) => { await store.setAssignees(req.params.id, req.body?.users, who(req)); await ok(res, store); }, M));
+  api.put('/tasks/:id/tags', h(async (req, res, store) => { await store.setTags(req.params.id, req.body?.tags, who(req)); await ok(res, store); }, M));
+  api.put('/tasks/:id/fields/:fid', h(async (req, res, store) => { await store.setField(req.params.id, +req.params.fid, req.body?.value, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/deps', h(async (req, res, store) => { await store.addDep(req.params.id, String(req.body?.depends_on || ''), who(req)); await ok(res, store); }, M));
+  api.delete('/tasks/:id/deps/:dep', h(async (req, res, store) => { await store.removeDep(req.params.id, req.params.dep, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/attachments', h(async (req, res, store) => ok(res, store, { id: await store.addAttachment(req.params.id, req.body || {}, who(req)) }), M));
+  api.delete('/attachments/:id', h(async (req, res, store) => { await store.deleteAttachment(+req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/timer/start', h(async (req, res, store) => { await store.startTimer(req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/timer/stop', h(async (req, res, store) => { await store.stopTimer(req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/time', h(async (req, res, store) => { await store.addTime(req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.delete('/time/:id', h(async (req, res, store) => { await store.deleteTime(+req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/tasks/:id/subtasks', h(async (req, res, store) => { await store.addSub(req.params.id, req.body?.t, who(req)); await ok(res, store); }, M));
+  api.patch('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.toggleSub(req.params.id, +req.params.sid, !!req.body?.ok, who(req)); await ok(res, store); }, M));
+  api.delete('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.deleteSub(req.params.id, +req.params.sid, who(req)); await ok(res, store); }, M));
   api.post('/tasks/:id/comments', h(async (req, res, store) => { await store.comment(req.params.id, req.body?.txt, who(req)); await ok(res, store); }));
 
-  api.patch('/etapas/:id', h(async (req, res, store) => { await store.updateEtapa(+req.params.id, req.body || {}, who(req)); await ok(res, store); }));
-  api.post('/etapas/:id/start', h(async (req, res, store) => ok(res, store, { moved: await store.startEtapa(+req.params.id, who(req)) })));
-  api.patch('/ac/:id', h(async (req, res, store) => { await store.updateAc(+req.params.id, !!req.body?.ok, who(req)); await ok(res, store); }));
-  api.patch('/pd/:id', h(async (req, res, store) => { await store.updatePd(+req.params.id, req.body || {}, who(req)); await ok(res, store); }));
-  api.put('/cfg', h(async (req, res, store) => { await store.updateCfg(req.body || {}, who(req)); await ok(res, store); }));
+  // etapas, aceite, pendências, SLA
+  api.patch('/lists/:lid/stages/:num', h(async (req, res, store) => { await store.updateEtapa(+req.params.num, req.body || {}, who(req), +req.params.lid); await ok(res, store); }, M));
+  api.post('/lists/:lid/stages/:num/start', h(async (req, res, store) => ok(res, store, { moved: await store.startEtapa(+req.params.num, who(req), +req.params.lid) }), M));
+  api.patch('/etapas/:id', h(async (req, res, store) => { await store.updateEtapa(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.post('/etapas/:id/start', h(async (req, res, store) => ok(res, store, { moved: await store.startEtapa(+req.params.id, who(req)) }), M));
+  api.patch('/ac/:id', h(async (req, res, store) => { await store.updateAc(+req.params.id, !!req.body?.ok, who(req)); await ok(res, store); }, M));
+  api.patch('/pd/:id', h(async (req, res, store) => { await store.updatePd(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.put('/cfg', h(async (req, res, store) => { await store.updateCfg(req.body || {}, who(req)); await ok(res, store); }, A));
 
-  api.post('/undo', h(async (req, res, store) => ok(res, store, { label: await store.undo(who(req)) })));
+  // notificações
+  api.post('/notifications/read', h(async (req, res, store) => { await store.markRead(req.actor.id, req.body?.ids === 'all' ? 'all' : req.body?.ids); res.json({ ok: true }); }));
+
+  // pessoas
+  api.post('/users', h(async (req, res, store) => ok(res, store, { id: await store.createUser(req.body || {}, who(req)) }), A));
+  api.patch('/users/:id', h(async (req, res, store) => { await store.updateUser(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, A));
+  api.post('/users/:id/invite', h(async (req, res, store) => res.json({ ok: true, token: await store.createInvite(+req.params.id, who(req)) }), A));
+  api.post('/me/password', h(async (req, res, store) => {
+    if (!req.actor.personal) throw new HttpError(400, 'Entre com a sua conta para trocar a senha.');
+    const u = await store.db.get('SELECT pass_hash FROM users WHERE id = ?', [req.actor.id]);
+    if (!verifyPassword(String(req.body?.current || ''), u.pass_hash)) throw new HttpError(400, 'Senha atual incorreta.');
+    if (String(req.body?.password || '').length < 8) throw new HttpError(400, 'A nova senha precisa de pelo menos 8 caracteres.');
+    await store.setPasswordHash(req.actor.id, hashPassword(req.body.password));
+    res.json({ ok: true });
+  }));
+
+  api.post('/undo', h(async (req, res, store) => ok(res, store, { label: await store.undo(who(req)) }), M));
   api.get('/export', h(async (_req, res, store) => {
     res.set('Content-Disposition', `attachment; filename="painel-backup-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json(await store.getState());
+    const S = await store.getState(); delete S.users;
+    res.json(S);
   }));
-  api.post('/import', h(async (req, res, store) => { await store.importState(req.body, who(req)); await ok(res, store); }));
-  api.post('/reset', h(async (req, res, store) => { await store.reset(who(req)); await ok(res, store); }));
+  api.post('/import', h(async (req, res, store) => { await store.importState(req.body, who(req)); await ok(res, store); }, A));
+  api.post('/reset', h(async (req, res, store) => { await store.reset(who(req)); await ok(res, store); }, A));
 
   if (realtime === 'sse') {
     api.get('/events', h(async (req, res, store) => {

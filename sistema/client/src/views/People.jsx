@@ -1,0 +1,88 @@
+// Pessoas e permissões: papéis (administrador, membro, convidado), convites e contas individuais.
+import { useState } from 'react';
+import { useApp } from '../store.jsx';
+import { api } from '../api.js';
+import I from '../icons.jsx';
+import { Avatar } from '../ui.jsx';
+import { isDoneT } from '../model.js';
+
+const ROLES = { admin: 'Administrador', member: 'Membro', guest: 'Convidado' };
+
+export default function People({ isAdmin, confirm }) {
+  const { S, act, notify } = useApp();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState('member');
+  const [link, setLink] = useState(null);
+  const invite = async u => {
+    try {
+      const r = await api.inviteLink(u.id);
+      const url = `${location.origin}/#/convite/${r.token}`;
+      setLink({ u, url });
+      navigator.clipboard.writeText(url).then(() => notify('Link de convite copiado'), () => {});
+    } catch (e) { notify(e.message, { error: true }); }
+  };
+  return (
+    <div className="content">
+      <div className="pad page-w dash">
+        <div className="grid3">
+          {Object.entries(ROLES).map(([k, n]) => (
+            <div key={k} className="card">
+              <div className="card-h"><h3>{n}</h3><span className="r chip">{S.users.filter(u => u.role === k && u.active).length}</span></div>
+              <p className="note" style={{ margin: 0 }}>{{ admin: 'Tudo, inclusive pessoas, SLA, importação e exclusão de espaços e listas.', member: 'Cria e edita espaços, listas, tarefas e docs.', guest: 'Vê tudo e comenta. Não altera tarefas.' }[k]}</p>
+            </div>
+          ))}
+        </div>
+
+        {link && (
+          <div className="card" style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)' }}>
+            <div className="card-h"><h3>Convite para {link.u.name}</h3><button className="ibtn r" onClick={() => setLink(null)} aria-label="Fechar"><I n="x" /></button></div>
+            <p className="note" style={{ marginTop: 0 }}>Envie este link (vale 7 dias, uso único). A pessoa define e-mail e senha e passa a entrar com a própria conta.</p>
+            <div className="row-gap"><input className="inp" readOnly value={link.url} onFocus={e => e.target.select()} style={{ flex: 1 }} /><button className="btn pri" onClick={() => navigator.clipboard.writeText(link.url).then(() => notify('Copiado'))}><I n="copy" size={14} />Copiar</button></div>
+          </div>
+        )}
+
+        <div className="card" style={{ padding: 0 }}>
+          <div className="card-h" style={{ padding: '14px 18px 4px' }}><h3>Pessoas</h3><span className="r note">{S.users.filter(u => u.active).length} ativas</span></div>
+          <div className="people">
+            {S.users.map(u => {
+              const open = S.tasks.filter(t => t.assignees.includes(u.id) && !isDoneT(S, t)).length;
+              return (
+                <div key={u.id} className="person" style={u.active ? {} : { opacity: .55 }}>
+                  <Avatar u={u} size="lg" />
+                  <div className="nm"><b>{u.name}{S.me?.id === u.id && <span className="chip acc" style={{ marginLeft: 8 }}>você</span>}</b><small>{u.email || 'sem e-mail'} · {u.hasLogin ? 'conta própria ativa' : 'sem conta própria'}</small></div>
+                  <span className="c-opt note">{open} tarefa{open !== 1 ? 's' : ''} aberta{open !== 1 ? 's' : ''}</span>
+                  <span className="c-opt">
+                    {isAdmin ? (
+                      <select className="inp" style={{ height: 30 }} value={u.role} onChange={e => act(() => api.updateUser(u.id, { role: e.target.value }), `${u.name}: ${ROLES[e.target.value]}`, { undoable: false })}>
+                        {Object.entries(ROLES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+                      </select>
+                    ) : <span className="chip">{ROLES[u.role]}</span>}
+                  </span>
+                  {isAdmin ? (
+                    <span className="row-gap" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn sm" onClick={() => invite(u)} disabled={!u.active}><I n="link" size={13} />{u.hasLogin ? 'Novo link de senha' : 'Convidar'}</button>
+                      <button className="ibtn" title={u.active ? 'Desativar' : 'Reativar'} onClick={() => (u.active
+                        ? confirm({ title: `Desativar ${u.name}?`, body: 'A pessoa deixa de entrar e some das listas de seleção. O histórico fica.', danger: 'Desativar', run: () => act(() => api.updateUser(u.id, { active: false }), u.name + ' desativado', { undoable: false }) })
+                        : act(() => api.updateUser(u.id, { active: true }), u.name + ' reativado', { undoable: false }))}><I n={u.active ? 'block' : 'checkc'} /></button>
+                    </span>
+                  ) : <span />}
+                </div>
+              );
+            })}
+          </div>
+          {isAdmin && (
+            <form className="toolbar" style={{ borderTop: '1px solid var(--line)', borderBottom: 0, borderRadius: '0 0 12px 12px' }}
+              onSubmit={e => { e.preventDefault(); if (name.trim()) act(() => api.createUser({ name, email, role }), 'Pessoa adicionada', { undoable: false }).then(r => { if (r?.id) { setName(''); setEmail(''); } }); }}>
+              <input className="inp" style={{ flex: '1 1 160px', height: 32 }} value={name} onChange={e => setName(e.target.value)} placeholder="Nome" />
+              <input className="inp" style={{ flex: '1 1 200px', height: 32 }} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="E-mail (opcional)" />
+              <select className="inp" style={{ width: 150, height: 32 }} value={role} onChange={e => setRole(e.target.value)}>{Object.entries(ROLES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+              <button className="btn pri" disabled={!name.trim()}><I n="plus" size={14} />Adicionar pessoa</button>
+            </form>
+          )}
+        </div>
+        {!isAdmin && <p className="note">Só administradores adicionam pessoas e mudam papéis.</p>}
+      </div>
+    </div>
+  );
+}

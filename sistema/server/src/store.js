@@ -1,120 +1,211 @@
-// Camada de dados do painel (SQLite ou Postgres, mesma lógica).
-// Toda mudança passa por mutate(): snapshot (para desfazer) → mudança numa transação → evento no feed.
-// A revisão ("rev") é o id do último evento: funciona mesmo com várias instâncias do servidor (Vercel).
+// Camada de dados (SQLite ou Postgres, mesma lógica) — v2, estilo ClickUp:
+// espaços → pastas → listas (status próprios), tarefas completas, pessoas, notificações, páginas.
+// Toda mudança passa por mutate(): snapshot (desfazer) → transação → evento no feed. rev = id do último evento.
 import {
-  applyStatus, prio, statusName, STATUS_KEYS, TIPOS, TELAS, RESP, VAL, OUT_OF_SCOPE, currentStage,
+  applyStatus, prio, statusOf, statusesOf, TIPOS, VAL, OUT_OF_SCOPE, PRIO_IMPURG, DEFAULT_STATUSES, RADAR_STATUSES, currentStage,
 } from '../../shared/domain.js';
-import { readSeed } from './db.js';
+import { migrate, upgradeState, userColor } from './schema.js';
 
 const n = v => (v === undefined ? null : v);
-const MAX_SNAPSHOTS = 60;
+const MAX_SNAPSHOTS = 40;
+const MAX_FILE = 4 * 1024 * 1024;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
-const UPSERT_DOC = 'INSERT INTO docs (key, body) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET body = excluded.body';
+const DAY = /^\d{4}-\d\d-\d\d$/;
+const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
+const VIEW_KINDS = ['lista', 'quadro', 'calendario', 'tabela', 'cronograma'];
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
+const bad = msg => new HttpError(400, msg);
+const notFound = msg => new HttpError(404, msg);
+const str = (v, max = 300) => String(v ?? '').trim().slice(0, max);
+const int = v => (v === null || v === undefined || v === '' ? null : Number.isFinite(+v) ? Math.trunc(+v) : null);
 
 export class Store {
-  constructor(db) {
-    this.db = db;
-    this.listeners = new Set();
-  }
+  constructor(db) { this.db = db; this.listeners = new Set(); }
 
-  /** Cria o conteúdo inicial na primeira execução (seguro com várias instâncias subindo juntas). */
   static async open(db) {
     const s = new Store(db);
-    if (!(await db.get("SELECT key FROM cfg WHERE key = 'settings'"))) {
-      await db.tx(async t => {
-        const seed = readSeed();
-        // Quem conseguir gravar 'settings' primeiro faz a carga; os outros saem sem fazer nada.
-        const claimed = await t.get("INSERT INTO cfg (key, value) VALUES ('settings', ?) ON CONFLICT (key) DO NOTHING RETURNING key", [JSON.stringify(seed.state.cfg)]);
-        if (!claimed) return;
-        await s.replaceState(t, seed.state);
-        await t.run(UPSERT_DOC, ['ata', seed.ata]);
-        await t.run(UPSERT_DOC, ['transcricao', seed.transcricao]);
-      });
-    }
+    await migrate(db, s);
     return s;
   }
 
-  // ---------- leitura ----------
+  // ======================= leitura =======================
   async meta(q = this.db) {
     const r = await q.get('SELECT MAX(id) AS rev, MAX(at) AS at FROM events');
     return { rev: (r?.rev || 0) + 1, updatedAt: r?.at || 0 };
   }
+  async cfg(q = this.db) { return JSON.parse((await q.get("SELECT value FROM cfg WHERE key = 'settings'")).value); }
 
-  async getState(q = this.db) {
-    const [taskRows, subRows, logRows, etapas, acRows, pdRows, cfg, meta] = await Promise.all([
+  /** Estado completo do espaço de trabalho (sem senhas, sem conteúdo de anexos e páginas). */
+  async getState(q = this.db, { forUser = null } = {}) {
+    const [tasks, subs, logs, asg, ttags, fvals, deps, times, atts, spaces, folders, lists, stages, tags, fields, views, ac, pd, pages, users, cfg, meta] = await Promise.all([
       q.all('SELECT * FROM tasks ORDER BY pos, id'),
       q.all('SELECT * FROM subtasks ORDER BY task_id, pos, id'),
       q.all('SELECT * FROM logs ORDER BY at DESC, id DESC'),
-      q.all('SELECT * FROM etapas ORDER BY id'),
+      q.all('SELECT * FROM task_assignees'),
+      q.all('SELECT * FROM task_tags'),
+      q.all('SELECT * FROM field_values'),
+      q.all('SELECT * FROM task_deps'),
+      q.all('SELECT * FROM time_entries ORDER BY start_at'),
+      q.all('SELECT id, task_id, name, mime, size, user_name, at FROM attachments ORDER BY at'),
+      q.all('SELECT * FROM spaces ORDER BY pos, id'),
+      q.all('SELECT * FROM folders ORDER BY pos, id'),
+      q.all('SELECT * FROM lists ORDER BY pos, id'),
+      q.all('SELECT * FROM stages ORDER BY list_id, num'),
+      q.all('SELECT * FROM tags ORDER BY name'),
+      q.all('SELECT * FROM fields ORDER BY list_id, pos, id'),
+      q.all('SELECT * FROM views ORDER BY pos, id'),
       q.all('SELECT * FROM ac ORDER BY id'),
       q.all('SELECT * FROM pd ORDER BY id'),
+      q.all('SELECT id, space_id, title, updated_at, updated_by, pos FROM pages ORDER BY pos, id'),
+      q.all('SELECT id, name, email, role, color, active, pass_hash FROM users ORDER BY id'),
       this.cfg(q),
       this.meta(q),
     ]);
-    const subs = new Map(), logs = new Map();
-    for (const s of subRows) {
-      if (!subs.has(s.task_id)) subs.set(s.task_id, []);
-      subs.get(s.task_id).push({ id: s.id, t: s.t, ok: !!s.ok });
-    }
-    for (const l of logRows) {
-      if (!logs.has(l.task_id)) logs.set(l.task_id, []);
-      logs.get(l.task_id).push({ at: l.at, txt: l.txt, author: l.author });
-    }
-    return {
-      ...meta,
-      etapas: etapas.map(e => ({ id: e.id, n: e.n, s: e.s || '', e: e.e || '', v: e.v || '', val: e.val })),
-      tasks: taskRows.map(r => ({
-        id: r.id, tela: r.tela, tipo: r.tipo, imp: r.imp, urg: r.urg, etapa: r.etapa, t: r.t, d: r.d || '', ref: r.ref || '',
-        status: r.status, resp: r.resp, due: r.due || '', openedAt: r.opened_at, respondedAt: r.responded_at,
-        resolvedAt: r.resolved_at, pauseStart: r.pause_start, pausedMs: r.paused_ms || 0,
-        sub: subs.get(r.id) || [], log: logs.get(r.id) || [],
+    const group = (rows, key = 'task_id') => { const m = new Map(); for (const r of rows) { if (!m.has(r[key])) m.set(r[key], []); m.get(r[key]).push(r); } return m; };
+    const gS = group(subs), gL = group(logs), gA = group(asg), gT = group(ttags), gF = group(fvals), gD = group(deps), gTi = group(times), gAt = group(atts);
+    const out = {
+      v: 2, ...meta,
+      users: users.map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, color: u.color, active: !!u.active, hasLogin: !!u.pass_hash })),
+      spaces: spaces.map(s => ({ id: s.id, name: s.name, color: s.color, pos: s.pos })),
+      folders: folders.map(f => ({ id: f.id, space_id: f.space_id, name: f.name, pos: f.pos })),
+      lists: lists.map(l => ({ id: l.id, space_id: l.space_id, folder_id: l.folder_id, name: l.name, pos: l.pos, statuses: JSON.parse(l.statuses), kind: l.kind, settings: JSON.parse(l.settings || '{}') })),
+      stages: stages.map(e => ({ id: e.id, list_id: e.list_id, num: e.num, n: e.n, s: e.s || '', e: e.e || '', v: e.v || '', val: e.val })),
+      tags: tags.map(t => ({ id: t.id, space_id: t.space_id, name: t.name, color: t.color })),
+      fields: fields.map(f => ({ id: f.id, list_id: f.list_id, name: f.name, type: f.type, options: JSON.parse(f.options || '[]'), pos: f.pos })),
+      views: views.map(v => ({ id: v.id, list_id: v.list_id, name: v.name, kind: v.kind, config: JSON.parse(v.config || '{}'), pos: v.pos })),
+      pages,
+      tasks: tasks.map(r => ({
+        id: r.id, list_id: r.list_id, parent_id: r.parent_id, tela: r.tela, tipo: r.tipo, imp: r.imp, urg: r.urg, etapa: r.etapa,
+        t: r.t, d: r.d || '', ref: r.ref || '', status: r.status, resp: r.resp, start: r.start_date || '', due: r.due || '',
+        recur: r.recur ? JSON.parse(r.recur) : null,
+        openedAt: r.opened_at, respondedAt: r.responded_at, resolvedAt: r.resolved_at, pauseStart: r.pause_start, pausedMs: r.paused_ms || 0,
+        created_at: r.created_at, creator: r.creator, pos: r.pos,
+        sub: (gS.get(r.id) || []).map(s => ({ id: s.id, t: s.t, ok: !!s.ok })),
+        log: (gL.get(r.id) || []).map(l => ({ at: l.at, txt: l.txt, author: l.author })),
+        assignees: (gA.get(r.id) || []).map(a => a.user_id),
+        tags: (gT.get(r.id) || []).map(a => a.tag_id),
+        fields: Object.fromEntries((gF.get(r.id) || []).map(f => [f.field_id, f.value])),
+        deps: (gD.get(r.id) || []).map(d => d.depends_on),
+        time: (gTi.get(r.id) || []).map(e => ({ id: e.id, user_id: e.user_id, start: e.start_at, end: e.end_at, note: e.note || '' })),
+        attachments: (gAt.get(r.id) || []).map(a => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, by: a.user_name, at: a.at })),
       })),
-      ac: acRows.map(a => ({ id: a.id, t: a.t, links: JSON.parse(a.links), ok: !!a.ok, at: a.at })),
-      pd: pdRows.map(p => ({ id: p.id, q: p.q, c: p.c, links: JSON.parse(p.links), dec: p.dec, done: !!p.done })),
+      ac: ac.map(a => ({ id: a.id, list_id: a.list_id, t: a.t, links: JSON.parse(a.links), ok: !!a.ok, at: a.at })),
+      pd: pd.map(p => ({ id: p.id, list_id: p.list_id, q: p.q, c: p.c, links: JSON.parse(p.links), dec: p.dec, done: !!p.done })),
+      cfg,
+    };
+    if (forUser) {
+      out.notifications = (await q.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 200', [forUser]))
+        .map(x => ({ id: x.id, at: x.at, kind: x.kind, task_id: x.task_id, txt: x.txt, actor: x.actor, read: !!x.read }));
+    }
+    return out;
+  }
+
+  /** Lê o formato v1 (antes da migração). */
+  async readLegacyState(q) {
+    const [tasks, subs, logs, etapas, ac, pd] = await Promise.all([
+      q.all('SELECT * FROM tasks ORDER BY pos, id'), q.all('SELECT * FROM subtasks ORDER BY task_id, pos, id'),
+      q.all('SELECT * FROM logs ORDER BY at DESC, id DESC'), q.all('SELECT * FROM etapas ORDER BY id'),
+      q.all('SELECT * FROM ac ORDER BY id'), q.all('SELECT * FROM pd ORDER BY id'),
+    ]);
+    const cfg = JSON.parse((await q.get("SELECT value FROM cfg WHERE key = 'settings'")).value);
+    return {
+      etapas: etapas.map(e => ({ id: e.id, n: e.n, s: e.s, e: e.e, v: e.v, val: e.val })),
+      tasks: tasks.map(r => ({
+        id: r.id, tela: r.tela, tipo: r.tipo, imp: r.imp, urg: r.urg, etapa: r.etapa, t: r.t, d: r.d || '', ref: r.ref || '', status: r.status,
+        resp: r.resp, due: r.due || '', openedAt: r.opened_at, respondedAt: r.responded_at, resolvedAt: r.resolved_at, pauseStart: r.pause_start,
+        pausedMs: r.paused_ms || 0,
+        sub: subs.filter(s => s.task_id === r.id).map(s => ({ t: s.t, ok: !!s.ok })),
+        log: logs.filter(l => l.task_id === r.id).map(l => ({ at: l.at, txt: l.txt, author: l.author })),
+      })),
+      ac: ac.map(a => ({ id: a.id, t: a.t, links: JSON.parse(a.links), ok: !!a.ok, at: a.at })),
+      pd: pd.map(p => ({ id: p.id, q: p.q, c: p.c, links: JSON.parse(p.links), dec: p.dec, done: !!p.done })),
       cfg,
     };
   }
 
-  async cfg(q = this.db) { return JSON.parse((await q.get("SELECT value FROM cfg WHERE key = 'settings'")).value); }
-  async doc(key) { const r = await this.db.get('SELECT body FROM docs WHERE key = ?', [key]); return r ? r.body : null; }
   async feed(limit = 80) { return this.db.all('SELECT * FROM events ORDER BY id DESC LIMIT ?', [limit]); }
-  async task(id, q = this.db) {
-    const t = (await this.getState(q)).tasks.find(x => x.id === id);
-    if (!t) throw new HttpError(404, 'Atividade não encontrada: ' + id);
-    return t;
-  }
+  async page(id) { const p = await this.db.get('SELECT * FROM pages WHERE id = ?', [id]); if (!p) throw notFound('Página não encontrada.'); return p; }
+  async attachment(id) { const a = await this.db.get('SELECT * FROM attachments WHERE id = ?', [id]); if (!a) throw notFound('Anexo não encontrado.'); return a; }
 
-  // ---------- escrita ----------
+  async task(id, q = this.db) {
+    const r = await q.get('SELECT * FROM tasks WHERE id = ?', [id]);
+    if (!r) throw notFound('Tarefa não encontrada: ' + id);
+    return {
+      id: r.id, list_id: r.list_id, parent_id: r.parent_id, tela: r.tela, tipo: r.tipo, imp: r.imp, urg: r.urg, etapa: r.etapa, t: r.t, d: r.d || '',
+      ref: r.ref || '', status: r.status, resp: r.resp, start: r.start_date || '', due: r.due || '', recur: r.recur ? JSON.parse(r.recur) : null,
+      openedAt: r.opened_at, respondedAt: r.responded_at, resolvedAt: r.resolved_at, pauseStart: r.pause_start, pausedMs: r.paused_ms || 0,
+      created_at: r.created_at, creator: r.creator,
+    };
+  }
+  async list(id, q = this.db) {
+    const l = await q.get('SELECT * FROM lists WHERE id = ?', [id]);
+    if (!l) throw notFound('Lista não encontrada.');
+    return { ...l, statuses: JSON.parse(l.statuses), settings: JSON.parse(l.settings || '{}') };
+  }
+  async userByName(name, q = this.db) { return name ? q.get('SELECT * FROM users WHERE name = ?', [name]) : null; }
+
+  // ======================= escrita: base =======================
+  /** Substitui todo o conteúdo do espaço de trabalho (desfazer, importar, restaurar). Não mexe em pessoas nem anexos. */
   async replaceState(t, S) {
-    if (!S || !Array.isArray(S.tasks) || !Array.isArray(S.etapas) || !S.cfg?.sla) throw new HttpError(400, 'Formato de backup não reconhecido.');
-    for (const tb of ['logs', 'subtasks', 'tasks', 'etapas', 'ac', 'pd']) await t.run(`DELETE FROM ${tb}`);
-    for (const e of S.etapas) {
-      await t.run('INSERT INTO etapas (id, n, s, e, v, val) VALUES (?, ?, ?, ?, ?, ?)', [e.id, e.n, e.s || '', e.e || '', e.v || '', e.val || 'pendente']);
+    S = upgradeState(S);
+    if (!S || !Array.isArray(S.tasks) || !Array.isArray(S.lists) || !S.cfg?.sla) throw bad('Formato de backup não reconhecido.');
+    for (const tb of ['logs', 'subtasks', 'task_assignees', 'task_tags', 'field_values', 'task_deps', 'time_entries', 'tasks',
+      'stages', 'lists', 'folders', 'spaces', 'tags', 'fields', 'views', 'ac', 'pd']) await t.run(`DELETE FROM ${tb}`);
+    const users = new Set((await t.all('SELECT id FROM users')).map(u => u.id));
+    for (const s of S.spaces) await t.run('INSERT INTO spaces (id, name, color, pos) VALUES (?, ?, ?, ?)', [s.id, s.name, n(s.color), s.pos || 0]);
+    for (const f of S.folders || []) await t.run('INSERT INTO folders (id, space_id, name, pos) VALUES (?, ?, ?, ?)', [f.id, f.space_id, f.name, f.pos || 0]);
+    for (const l of S.lists) {
+      await t.run('INSERT INTO lists (id, space_id, folder_id, name, pos, statuses, kind, settings) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [l.id, l.space_id, n(l.folder_id), l.name, l.pos || 0, JSON.stringify(l.statuses || DEFAULT_STATUSES), l.kind || 'simple', JSON.stringify(l.settings || {})]);
+    }
+    for (const e of S.stages || []) {
+      await t.run('INSERT INTO stages (id, list_id, num, n, s, e, v, val) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [e.id, e.list_id, e.num, e.n, e.s || '', e.e || '', e.v || '', e.val || 'pendente']);
+    }
+    for (const g of S.tags || []) await t.run('INSERT INTO tags (id, space_id, name, color) VALUES (?, ?, ?, ?)', [g.id, g.space_id, g.name, n(g.color)]);
+    for (const f of S.fields || []) {
+      await t.run('INSERT INTO fields (id, list_id, name, type, options, pos) VALUES (?, ?, ?, ?, ?, ?)', [f.id, f.list_id, f.name, f.type, JSON.stringify(f.options || []), f.pos || 0]);
+    }
+    for (const v of S.views || []) {
+      await t.run('INSERT INTO views (id, list_id, name, kind, config, pos) VALUES (?, ?, ?, ?, ?, ?)', [v.id, n(v.list_id), v.name, v.kind, JSON.stringify(v.config || {}), v.pos || 0]);
     }
     let i = 0;
     for (const x of S.tasks) {
-      await t.run(`INSERT INTO tasks (id, tela, tipo, imp, urg, etapa, t, d, ref, status, resp, due, opened_at, responded_at,
-        resolved_at, pause_start, paused_ms, pos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-        x.id, n(x.tela), n(x.tipo), +x.imp || 2, +x.urg || 2, +x.etapa || 0, x.t, x.d || '', x.ref || '',
-        STATUS_KEYS.includes(x.status) ? x.status : 'backlog', n(x.resp), x.due || '', n(x.openedAt), n(x.respondedAt),
-        n(x.resolvedAt), n(x.pauseStart), +x.pausedMs || 0, i++]);
+      await t.run(`INSERT INTO tasks (id, list_id, parent_id, tela, tipo, imp, urg, etapa, t, d, ref, status, resp, start_date, due, recur, opened_at,
+        responded_at, resolved_at, pause_start, paused_ms, pos, created_at, creator) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        x.id, x.list_id, n(x.parent_id), n(x.tela), n(x.tipo), +x.imp || 2, +x.urg || 2, x.etapa ?? null, x.t, x.d || '', x.ref || '', x.status || 'todo',
+        n(x.resp), x.start || '', x.due || '', x.recur ? JSON.stringify(x.recur) : null, n(x.openedAt), n(x.respondedAt), n(x.resolvedAt), n(x.pauseStart),
+        +x.pausedMs || 0, x.pos ?? i, n(x.created_at), n(x.creator)]);
+      i++;
+    }
+    for (const x of S.tasks) {
       let j = 0;
       for (const s of x.sub || []) await t.run('INSERT INTO subtasks (task_id, t, ok, pos) VALUES (?, ?, ?, ?)', [x.id, s.t, s.ok ? 1 : 0, j++]);
       for (const l of [...(x.log || [])].reverse()) await t.run('INSERT INTO logs (task_id, at, txt, author) VALUES (?, ?, ?, ?)', [x.id, l.at || Date.now(), l.txt, n(l.author)]);
+      for (const u of new Set(x.assignees || [])) if (users.has(u)) await t.run('INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)', [x.id, u]);
+      for (const g of new Set(x.tags || [])) if (g) await t.run('INSERT INTO task_tags (task_id, tag_id) VALUES (?, ?)', [x.id, g]);
+      for (const [fid, val] of Object.entries(x.fields || {})) await t.run('INSERT INTO field_values (task_id, field_id, value) VALUES (?, ?, ?)', [x.id, +fid, n(val)]);
+      for (const d of new Set(x.deps || [])) await t.run('INSERT INTO task_deps (task_id, depends_on) VALUES (?, ?)', [x.id, d]);
+      for (const e of x.time || []) await t.run('INSERT INTO time_entries (task_id, user_id, start_at, end_at, note) VALUES (?, ?, ?, ?, ?)', [x.id, n(e.user_id), e.start, n(e.end), e.note || '']);
     }
-    for (const a of S.ac || []) await t.run('INSERT INTO ac (id, t, links, ok, at) VALUES (?, ?, ?, ?, ?)', [a.id, a.t, JSON.stringify(a.links || []), a.ok ? 1 : 0, n(a.at)]);
-    for (const p of S.pd || []) await t.run('INSERT INTO pd (id, q, c, links, dec, done) VALUES (?, ?, ?, ?, ?, ?)', [p.id, p.q, p.c || '', JSON.stringify(p.links || []), p.dec || '', p.done ? 1 : 0]);
+    for (const a of S.ac || []) await t.run('INSERT INTO ac (id, list_id, t, links, ok, at) VALUES (?, ?, ?, ?, ?, ?)', [a.id, n(a.list_id), a.t, JSON.stringify(a.links || []), a.ok ? 1 : 0, n(a.at)]);
+    for (const p of S.pd || []) await t.run('INSERT INTO pd (id, list_id, q, c, links, dec, done) VALUES (?, ?, ?, ?, ?, ?, ?)', [p.id, n(p.list_id), p.q, p.c || '', JSON.stringify(p.links || []), p.dec || '', p.done ? 1 : 0]);
     await t.run(UPSERT_CFG, ['settings', JSON.stringify(S.cfg)]);
+    if (this.db.dialect === 'pg') {
+      for (const tb of ['spaces', 'folders', 'lists', 'stages', 'tags', 'fields', 'views']) {
+        await t.run(`SELECT setval(pg_get_serial_sequence('${tb}', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM ${tb}), 0), 1))`);
+      }
+    }
   }
 
   async mutate(label, author, fn, { kind = 'edit', taskId = null, snapshot = true } = {}) {
     const ev = await this.db.tx(async t => {
       if (snapshot) {
-        await t.run('INSERT INTO snapshots (at, label, data) VALUES (?, ?, ?)', [Date.now(), label, JSON.stringify(await this.getState(t))]);
+        const S = await this.getState(t);
+        delete S.users; delete S.pages;
+        await t.run('INSERT INTO snapshots (at, label, data) VALUES (?, ?, ?)', [Date.now(), label, JSON.stringify(S)]);
         await t.run('DELETE FROM snapshots WHERE id <= (SELECT MAX(id) FROM snapshots) - ?', [MAX_SNAPSHOTS]);
       }
       const result = await fn(t);
@@ -125,70 +216,334 @@ export class Store {
     this.emit({ rev: ev.rev, at: ev.at, author, kind, taskId, txt: label });
     return ev.result;
   }
-
   emit(ev) { for (const l of this.listeners) l(ev); }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
-  log(t, taskId, txt, author, at = Date.now()) {
-    return t.run('INSERT INTO logs (task_id, at, txt, author) VALUES (?, ?, ?, ?)', [taskId, at, txt, n(author)]);
+  log(q, taskId, txt, author, at = Date.now()) {
+    return q.run('INSERT INTO logs (task_id, at, txt, author) VALUES (?, ?, ?, ?)', [taskId, at, txt, n(author)]);
   }
-
   writeTask(q, x) {
-    return q.run(`UPDATE tasks SET tela = ?, tipo = ?, imp = ?, urg = ?, etapa = ?, t = ?, d = ?, ref = ?, status = ?, resp = ?, due = ?,
-      opened_at = ?, responded_at = ?, resolved_at = ?, pause_start = ?, paused_ms = ? WHERE id = ?`, [
-      x.tela, x.tipo, x.imp, x.urg, x.etapa, x.t, x.d, x.ref, x.status, x.resp, x.due, n(x.openedAt), n(x.respondedAt),
-      n(x.resolvedAt), n(x.pauseStart), x.pausedMs || 0, x.id]);
+    return q.run(`UPDATE tasks SET list_id = ?, parent_id = ?, tela = ?, tipo = ?, imp = ?, urg = ?, etapa = ?, t = ?, d = ?, ref = ?, status = ?, resp = ?,
+      start_date = ?, due = ?, recur = ?, opened_at = ?, responded_at = ?, resolved_at = ?, pause_start = ?, paused_ms = ? WHERE id = ?`, [
+      x.list_id, n(x.parent_id), n(x.tela), n(x.tipo), x.imp, x.urg, x.etapa ?? null, x.t, x.d, x.ref, x.status, n(x.resp), x.start || '', x.due || '',
+      x.recur ? JSON.stringify(x.recur) : null, n(x.openedAt), n(x.respondedAt), n(x.resolvedAt), n(x.pauseStart), x.pausedMs || 0, x.id]);
   }
 
-  // ---------- operações ----------
-  async setStatus(id, status, author) {
-    if (!STATUS_KEYS.includes(status)) throw new HttpError(400, 'Status inválido.');
-    const t = await this.task(id);
-    if (t.status === status) return;
-    const cfg = await this.cfg();
-    await this.mutate(`${id}: ${statusName(t.status)} → ${statusName(status)}`, author, async q => {
-      const cur = await this.task(id, q);
-      const txt = applyStatus(cur, status, cfg);
-      if (!txt) return;
-      await this.writeTask(q, cur);
-      await this.log(q, id, txt, author);
-    }, { kind: 'status', taskId: id });
+  /** Notifica responsáveis (menos quem fez) e mencionados. */
+  async notify(q, taskId, kind, txt, author, { extraUsers = [] } = {}) {
+    const actor = await this.userByName(author, q);
+    const ids = new Set([...(await q.all('SELECT user_id FROM task_assignees WHERE task_id = ?', [taskId])).map(r => r.user_id), ...extraUsers]);
+    if (actor) ids.delete(actor.id);
+    const at = Date.now();
+    for (const uid of ids) await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [uid, at, kind, taskId, txt, n(author)]);
+  }
+
+  // ======================= espaços, pastas, listas =======================
+  async createSpace(body, author) {
+    const name = str(body.name, 80); if (!name) throw bad('Dê um nome ao espaço.');
+    let id;
+    await this.mutate(`Espaço criado: ${name}`, author, async q => {
+      id = (await q.get('INSERT INTO spaces (name, color, pos) VALUES (?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM spaces)) RETURNING id', [name, str(body.color, 20) || '#7b68ee'])).id;
+      const lid = (await q.get(`INSERT INTO lists (space_id, folder_id, name, pos, statuses, kind, settings) VALUES (?, NULL, 'Lista', 0, ?, 'simple', '{}') RETURNING id`,
+        [id, JSON.stringify(DEFAULT_STATUSES)])).id;
+      void lid;
+    }, { kind: 'workspace' });
+    return id;
+  }
+  async updateSpace(id, body, author) {
+    const s = await this.db.get('SELECT * FROM spaces WHERE id = ?', [id]); if (!s) throw notFound('Espaço não encontrado.');
+    const name = body.name !== undefined ? str(body.name, 80) || s.name : s.name, color = body.color !== undefined ? str(body.color, 20) : s.color;
+    await this.mutate(`Espaço atualizado: ${name}`, author, q => q.run('UPDATE spaces SET name = ?, color = ? WHERE id = ?', [name, color, id]), { kind: 'workspace' });
+  }
+  async deleteSpace(id, author) {
+    const s = await this.db.get('SELECT * FROM spaces WHERE id = ?', [id]); if (!s) throw notFound('Espaço não encontrado.');
+    if ((await this.db.get('SELECT COUNT(*) AS c FROM spaces')).c <= 1) throw bad('O último espaço não pode ser excluído.');
+    await this.mutate(`Espaço excluído: ${s.name}`, author, async q => {
+      for (const l of await q.all('SELECT id FROM lists WHERE space_id = ?', [id])) await this.dropList(q, l.id);
+      await q.run('DELETE FROM folders WHERE space_id = ?', [id]);
+      await q.run('DELETE FROM tags WHERE space_id = ?', [id]);
+      await q.run('DELETE FROM pages WHERE space_id = ?', [id]);
+      await q.run('DELETE FROM spaces WHERE id = ?', [id]);
+    }, { kind: 'delete' });
+  }
+  async createFolder(body, author) {
+    const name = str(body.name, 80); if (!name) throw bad('Dê um nome à pasta.');
+    const sid = int(body.space_id); if (!(await this.db.get('SELECT id FROM spaces WHERE id = ?', [sid]))) throw notFound('Espaço não encontrado.');
+    let id;
+    await this.mutate(`Pasta criada: ${name}`, author, async q => {
+      id = (await q.get('INSERT INTO folders (space_id, name, pos) VALUES (?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM folders)) RETURNING id', [sid, name])).id;
+    }, { kind: 'workspace' });
+    return id;
+  }
+  async updateFolder(id, body, author) {
+    const f = await this.db.get('SELECT * FROM folders WHERE id = ?', [id]); if (!f) throw notFound('Pasta não encontrada.');
+    const name = str(body.name, 80) || f.name;
+    await this.mutate(`Pasta renomeada: ${name}`, author, q => q.run('UPDATE folders SET name = ? WHERE id = ?', [name, id]), { kind: 'workspace' });
+  }
+  async deleteFolder(id, author) {
+    const f = await this.db.get('SELECT * FROM folders WHERE id = ?', [id]); if (!f) throw notFound('Pasta não encontrada.');
+    await this.mutate(`Pasta excluída: ${f.name}`, author, async q => {
+      for (const l of await q.all('SELECT id FROM lists WHERE folder_id = ?', [id])) await this.dropList(q, l.id);
+      await q.run('DELETE FROM folders WHERE id = ?', [id]);
+    }, { kind: 'delete' });
+  }
+  async createList(body, author) {
+    const name = str(body.name, 80); if (!name) throw bad('Dê um nome à lista.');
+    const sid = int(body.space_id); if (!(await this.db.get('SELECT id FROM spaces WHERE id = ?', [sid]))) throw notFound('Espaço não encontrado.');
+    const fid = int(body.folder_id);
+    if (fid && !(await this.db.get('SELECT id FROM folders WHERE id = ? AND space_id = ?', [fid, sid]))) throw notFound('Pasta não encontrada.');
+    const statuses = body.template === 'radar' ? RADAR_STATUSES : DEFAULT_STATUSES;
+    const settings = body.template === 'radar' ? { sla: true, stages: false } : {};
+    let id;
+    await this.mutate(`Lista criada: ${name}`, author, async q => {
+      id = (await q.get(`INSERT INTO lists (space_id, folder_id, name, pos, statuses, kind, settings) VALUES (?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM lists), ?, 'simple', ?) RETURNING id`,
+        [sid, fid, name, JSON.stringify(statuses), JSON.stringify(settings)])).id;
+    }, { kind: 'workspace' });
+    return id;
+  }
+  async updateList(id, body, author) {
+    const l = await this.list(id);
+    const next = { name: body.name !== undefined ? str(body.name, 80) || l.name : l.name, folder_id: l.folder_id, statuses: l.statuses, settings: l.settings };
+    if (body.folder_id !== undefined) {
+      const fid = int(body.folder_id);
+      if (fid && !(await this.db.get('SELECT id FROM folders WHERE id = ? AND space_id = ?', [fid, l.space_id]))) throw notFound('Pasta não encontrada.');
+      next.folder_id = fid;
+    }
+    let remap = null;
+    if (body.statuses !== undefined) {
+      next.statuses = validStatuses(body.statuses);
+      const keys = new Set(next.statuses.map(s => s.k));
+      const fallback = next.statuses.find(s => s.type !== 'done')?.k || next.statuses[0].k;
+      remap = { keys, fallback };
+    }
+    if (body.settings !== undefined && typeof body.settings === 'object') {
+      next.settings = { ...l.settings, sla: !!body.settings.sla, stages: !!body.settings.stages };
+    }
+    await this.mutate(`Lista atualizada: ${next.name}`, author, async q => {
+      await q.run('UPDATE lists SET name = ?, folder_id = ?, statuses = ?, settings = ? WHERE id = ?', [next.name, n(next.folder_id), JSON.stringify(next.statuses), JSON.stringify(next.settings), id]);
+      if (remap) {
+        // Tarefas com um status que deixou de existir vão para o primeiro status aberto.
+        for (const t of await q.all('SELECT id, status FROM tasks WHERE list_id = ?', [id])) {
+          if (!remap.keys.has(t.status)) await q.run('UPDATE tasks SET status = ? WHERE id = ?', [remap.fallback, t.id]);
+        }
+      }
+    }, { kind: 'workspace' });
+  }
+  async dropList(q, id) {
+    for (const t of await q.all('SELECT id FROM tasks WHERE list_id = ?', [id])) await q.run('DELETE FROM attachments WHERE task_id = ?', [t.id]);
+    await q.run('DELETE FROM tasks WHERE list_id = ?', [id]);
+    for (const tb of ['stages', 'fields', 'views', 'ac', 'pd']) await q.run(`DELETE FROM ${tb} WHERE list_id = ?`, [id]);
+    await q.run('DELETE FROM lists WHERE id = ?', [id]);
+  }
+  async deleteList(id, author) {
+    const l = await this.list(id);
+    if ((await this.db.get('SELECT COUNT(*) AS c FROM lists')).c <= 1) throw bad('A última lista não pode ser excluída.');
+    await this.mutate(`Lista excluída: ${l.name}`, author, q => this.dropList(q, id), { kind: 'delete' });
+  }
+
+  // ======================= tags, campos, visões, páginas =======================
+  async createTag(body, author) {
+    const name = str(body.name, 40); if (!name) throw bad('Dê um nome à tag.');
+    const sid = int(body.space_id); if (!(await this.db.get('SELECT id FROM spaces WHERE id = ?', [sid]))) throw notFound('Espaço não encontrado.');
+    let id;
+    await this.mutate(`Tag criada: ${name}`, author, async q => {
+      id = (await q.get('INSERT INTO tags (space_id, name, color) VALUES (?, ?, ?) RETURNING id', [sid, name, str(body.color, 20) || '#7b68ee'])).id;
+    }, { kind: 'workspace' });
+    return id;
+  }
+  async updateTag(id, body, author) {
+    const g = await this.db.get('SELECT * FROM tags WHERE id = ?', [id]); if (!g) throw notFound('Tag não encontrada.');
+    await this.mutate(`Tag atualizada: ${g.name}`, author, q => q.run('UPDATE tags SET name = ?, color = ? WHERE id = ?',
+      [str(body.name, 40) || g.name, body.color !== undefined ? str(body.color, 20) : g.color, id]), { kind: 'workspace' });
+  }
+  async deleteTag(id, author) {
+    const g = await this.db.get('SELECT * FROM tags WHERE id = ?', [id]); if (!g) throw notFound('Tag não encontrada.');
+    await this.mutate(`Tag excluída: ${g.name}`, author, async q => { await q.run('DELETE FROM task_tags WHERE tag_id = ?', [id]); await q.run('DELETE FROM tags WHERE id = ?', [id]); }, { kind: 'delete' });
+  }
+  async createField(body, author) {
+    const name = str(body.name, 60); if (!name) throw bad('Dê um nome ao campo.');
+    const type = FIELD_TYPES.includes(body.type) ? body.type : 'text';
+    const lid = int(body.list_id); await this.list(lid);
+    const options = type === 'select' ? (Array.isArray(body.options) ? body.options : []).map(o => ({ k: str(o.k || o.n, 40) || Math.random().toString(36).slice(2, 8), n: str(o.n, 40), c: str(o.c, 20) || '#7b68ee' })).filter(o => o.n) : [];
+    let id;
+    await this.mutate(`Campo criado: ${name}`, author, async q => {
+      id = (await q.get('INSERT INTO fields (list_id, name, type, options, pos) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM fields)) RETURNING id', [lid, name, type, JSON.stringify(options)])).id;
+    }, { kind: 'workspace' });
+    return id;
+  }
+  async updateField(id, body, author) {
+    const f = await this.db.get('SELECT * FROM fields WHERE id = ?', [id]); if (!f) throw notFound('Campo não encontrado.');
+    const options = f.type === 'select' && Array.isArray(body.options)
+      ? JSON.stringify(body.options.map(o => ({ k: str(o.k, 40) || Math.random().toString(36).slice(2, 8), n: str(o.n, 40), c: str(o.c, 20) || '#7b68ee' })).filter(o => o.n))
+      : f.options;
+    await this.mutate(`Campo atualizado: ${f.name}`, author, q => q.run('UPDATE fields SET name = ?, options = ? WHERE id = ?', [str(body.name, 60) || f.name, options, id]), { kind: 'workspace' });
+  }
+  async deleteField(id, author) {
+    const f = await this.db.get('SELECT * FROM fields WHERE id = ?', [id]); if (!f) throw notFound('Campo não encontrado.');
+    await this.mutate(`Campo excluído: ${f.name}`, author, async q => { await q.run('DELETE FROM field_values WHERE field_id = ?', [id]); await q.run('DELETE FROM fields WHERE id = ?', [id]); }, { kind: 'delete' });
+  }
+  async createView(body, author) {
+    const name = str(body.name, 60); if (!name) throw bad('Dê um nome à visão.');
+    const kind = VIEW_KINDS.includes(body.kind) ? body.kind : 'lista';
+    const lid = body.list_id == null ? null : int(body.list_id);
+    if (lid) await this.list(lid);
+    let id;
+    await this.mutate(`Visão salva: ${name}`, author, async q => {
+      id = (await q.get('INSERT INTO views (list_id, name, kind, config, pos) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM views)) RETURNING id',
+        [lid, name, kind, JSON.stringify(body.config && typeof body.config === 'object' ? body.config : {})])).id;
+    }, { kind: 'workspace', snapshot: false });
+    return id;
+  }
+  async deleteView(id, author) {
+    const v = await this.db.get('SELECT * FROM views WHERE id = ?', [id]); if (!v) throw notFound('Visão não encontrada.');
+    await this.mutate(`Visão removida: ${v.name}`, author, q => q.run('DELETE FROM views WHERE id = ?', [id]), { kind: 'workspace', snapshot: false });
+  }
+  async createPage(body, author) {
+    const sid = int(body.space_id); if (!(await this.db.get('SELECT id FROM spaces WHERE id = ?', [sid]))) throw notFound('Espaço não encontrado.');
+    const title = str(body.title, 120) || 'Página sem título';
+    let id;
+    await this.mutate(`Página criada: ${title}`, author, async q => {
+      id = (await q.get('INSERT INTO pages (space_id, title, body, updated_at, updated_by, pos) VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM pages)) RETURNING id',
+        [sid, title, String(body.body || '').slice(0, 500000), Date.now(), n(author)])).id;
+    }, { kind: 'page', snapshot: false });
+    return id;
+  }
+  async updatePage(id, body, author) {
+    const p = await this.page(id);
+    const title = body.title !== undefined ? str(body.title, 120) || p.title : p.title;
+    const text = body.body !== undefined ? String(body.body).slice(0, 500000) : p.body;
+    await this.mutate(`Página editada: ${title}`, author, q => q.run('UPDATE pages SET title = ?, body = ?, updated_at = ?, updated_by = ? WHERE id = ?', [title, text, Date.now(), n(author), id]), { kind: 'page', snapshot: false });
+  }
+  async deletePage(id, author) {
+    const p = await this.page(id);
+    await this.mutate(`Página excluída: ${p.title}`, author, q => q.run('DELETE FROM pages WHERE id = ?', [id]), { kind: 'delete', snapshot: false });
+  }
+
+  // ======================= tarefas =======================
+  async nextTaskId(q) {
+    const r = await q.get("SELECT value FROM cfg WHERE key = 'task_seq'");
+    let seq = r ? +r.value : 0;
+    let id;
+    do { seq++; id = 'T' + seq; } while (await q.get('SELECT id FROM tasks WHERE id = ?', [id]));
+    await q.run(UPSERT_CFG, ['task_seq', String(seq)]);
+    return id;
   }
 
   async createTask(body, author) {
-    const S = await this.getState();
+    let listId = int(body.list_id);
+    let parent = null;
+    if (body.parent_id) { parent = await this.task(String(body.parent_id)); listId = parent.list_id; }
+    if (!listId) listId = (await this.db.get('SELECT id FROM lists ORDER BY pos, id LIMIT 1')).id;
+    const list = await this.list(listId);
+    const statuses = statusesOf(list);
+    const status = statuses.some(s => s.k === body.status) ? body.status : (statuses.find(s => s.type === 'open') || statuses[0]).k;
+    const [imp, urg] = PRIO_IMPURG[body.priority] || [clamp(body.imp, 2), clamp(body.urg, 2)];
+    const title = str(body.t, 300) || 'Nova tarefa';
     const now = Date.now();
-    const etapa = Number.isInteger(body.etapa) ? body.etapa : currentStage(S.etapas).id;
-    const ids = new Set(S.tasks.map(r => r.id));
-    let i = 1; while (ids.has('N' + i)) i++;
-    const id = 'N' + i;
-    const title = String(body.t || 'Nova atividade').slice(0, 300);
-    await this.mutate(`${id} criada: ${title}`, author, async q => {
-      await q.run(`INSERT INTO tasks (id, tela, tipo, imp, urg, etapa, t, d, ref, status, resp, due, opened_at, paused_ms, pos)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 'todo', ?, '', ?, 0, (SELECT COALESCE(MAX(pos), 0) + 1 FROM tasks))`, [
-        id, TELAS.includes(body.tela) ? body.tela : 'Gestão', TIPOS.includes(body.tipo) ? body.tipo : 'Requisição de mudança',
-        clamp(body.imp, 2), clamp(body.urg, 2), etapa, title, String(body.d || ''),
-        RESP[body.resp] ? body.resp : 'VC', now]);
-      await this.log(q, id, 'Criada', author, now);
-    }, { kind: 'create', taskId: id });
+    let etapa = Number.isInteger(body.etapa) ? body.etapa : null;
+    if (etapa === null && list.settings.stages) {
+      const st = (await this.db.all('SELECT * FROM stages WHERE list_id = ? ORDER BY num', [listId])).map(e => ({ ...e, id: e.num }));
+      if (st.length) etapa = currentStage(st).id;
+    }
+    const me = await this.userByName(author);
+    const assignees = Array.isArray(body.assignees) ? body.assignees.map(Number) : me ? [me.id] : [];
+    let id;
+    await this.mutate(`Tarefa criada: ${title}`, author, async q => {
+      id = await this.nextTaskId(q);
+      const t = { id, list_id: listId, parent_id: parent?.id || null, tela: null, tipo: TIPOS.includes(body.tipo) ? body.tipo : 'Requisição de mudança', imp, urg, etapa, t: title,
+        d: String(body.d || '').slice(0, 20000), ref: '', status: 'backlog', resp: null, start: DAY.test(body.start || '') ? body.start : '', due: DAY.test(body.due || '') ? body.due : '',
+        recur: null, openedAt: null, respondedAt: null, resolvedAt: null, pauseStart: null, pausedMs: 0 };
+      applyStatus(t, status, await this.cfg(q), now, list);
+      if (t.status !== status) t.status = status;
+      await q.run(`INSERT INTO tasks (id, list_id, parent_id, tipo, imp, urg, etapa, t, d, ref, status, start_date, due, opened_at, responded_at, resolved_at, pause_start,
+        paused_ms, pos, created_at, creator) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(pos), 0) + 1 FROM tasks), ?, ?)`, [
+        id, listId, t.parent_id, t.tipo, imp, urg, etapa, title, t.d, t.status, t.start, t.due, n(t.openedAt), n(t.respondedAt), n(t.resolvedAt), n(t.pauseStart), now, n(author)]);
+      for (const u of new Set(assignees)) if (await q.get('SELECT id FROM users WHERE id = ?', [u])) await q.run('INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)', [id, u]);
+      await this.log(q, id, parent ? `Criada como subtarefa de ${parent.id}` : 'Criada', author, now);
+      await this.notify(q, id, 'assign', `Você é responsável por ${id}: ${title}`, author);
+    }, { kind: 'create' });
     return id;
+  }
+
+  async setStatus(id, status, author) {
+    const t = await this.task(id);
+    const list = await this.list(t.list_id);
+    if (!statusesOf(list).some(s => s.k === status)) throw bad('Status inválido para esta lista.');
+    if (t.status === status) return;
+    const cfg = await this.cfg();
+    // Dependências: não deixa concluir se algo que bloqueia ainda está aberto.
+    if (statusOf(list, status).type === 'done') {
+      const open = await this.db.all(`SELECT d.depends_on AS id FROM task_deps d JOIN tasks x ON x.id = d.depends_on WHERE d.task_id = ? AND x.status <> 'done'`, [id]);
+      if (open.length) throw new HttpError(409, `Bloqueada por ${open.map(o => o.id).join(', ')}: conclua essas tarefas antes.`);
+    }
+    await this.mutate(`${id}: ${statusOf(list, t.status).n} → ${statusOf(list, status).n}`, author, async q => {
+      const cur = await this.task(id, q);
+      const txt = applyStatus(cur, status, cfg, Date.now(), list);
+      if (!txt) return;
+      await this.writeTask(q, cur);
+      await this.log(q, id, txt, author);
+      await this.notify(q, id, 'status', `${id} ${txt.toLowerCase()}`, author);
+      if (statusOf(list, status).type === 'done' && cur.recur) await this.spawnRecurrence(q, cur, list, author);
+    }, { kind: 'status', taskId: id });
+  }
+
+  /** Tarefa recorrente concluída: cria a próxima ocorrência com as datas deslocadas. */
+  async spawnRecurrence(q, t, list, author) {
+    const add = (s, r) => {
+      if (!DAY.test(s || '')) return '';
+      const [y, m, d] = s.split('-').map(Number);
+      const x = new Date(y, m - 1, d);
+      if (r.every === 'day') x.setDate(x.getDate() + r.n);
+      else if (r.every === 'week') x.setDate(x.getDate() + 7 * r.n);
+      else x.setMonth(x.getMonth() + r.n);
+      return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    };
+    const id = await this.nextTaskId(q);
+    const first = (statusesOf(list).find(s => s.type === 'open') || statusesOf(list)[0]).k;
+    const now = Date.now();
+    const base = add(t.due, t.recur) || add(new Date(now).toISOString().slice(0, 10), t.recur);
+    await q.run(`INSERT INTO tasks (id, list_id, parent_id, tipo, imp, urg, etapa, t, d, ref, status, start_date, due, recur, opened_at, paused_ms, pos, created_at, creator)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(pos), 0) + 1 FROM tasks), ?, ?)`, [
+      id, t.list_id, n(t.parent_id), n(t.tipo), t.imp, t.urg, t.etapa ?? null, t.t, t.d, first, add(t.start, t.recur), base, JSON.stringify(t.recur), now, now, n(author)]);
+    for (const a of await q.all('SELECT user_id FROM task_assignees WHERE task_id = ?', [t.id])) await q.run('INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)', [id, a.user_id]);
+    for (const g of await q.all('SELECT tag_id FROM task_tags WHERE task_id = ?', [t.id])) await q.run('INSERT INTO task_tags (task_id, tag_id) VALUES (?, ?)', [id, g.tag_id]);
+    for (const s of await q.all('SELECT t, pos FROM subtasks WHERE task_id = ?', [t.id])) await q.run('INSERT INTO subtasks (task_id, t, ok, pos) VALUES (?, ?, 0, ?)', [id, s.t, s.pos]);
+    await q.run('UPDATE tasks SET recur = NULL WHERE id = ?', [t.id]);
+    await this.log(q, id, `Próxima ocorrência de ${t.id} (recorrente)`, author, now);
+    await this.log(q, t.id, `Recorrência continua em ${id}`, author, now);
   }
 
   async updateTask(id, body, author) {
     const t = await this.task(id);
     const changes = [];
-    const set = (k, v, label) => { if (v !== undefined && v !== t[k]) { t[k] = v; if (label !== null) changes.push(label); } };
-    if (typeof body.t === 'string' && body.t.trim()) set('t', body.t.trim().slice(0, 300), 'Título alterado');
-    if (typeof body.d === 'string') set('d', body.d.slice(0, 10000), 'Descrição alterada');
-    if (body.resp !== undefined && RESP[body.resp]) set('resp', body.resp, 'Responsável → ' + RESP[body.resp]);
+    const set = (k, v, label) => { if (v !== undefined && JSON.stringify(v) !== JSON.stringify(t[k])) { t[k] = v; if (label) changes.push(label); } };
+    if (typeof body.t === 'string' && body.t.trim()) set('t', str(body.t, 300), 'Título alterado');
+    if (typeof body.d === 'string') set('d', body.d.slice(0, 20000), 'Descrição alterada');
     if (body.tipo !== undefined && TIPOS.includes(body.tipo)) set('tipo', body.tipo, 'Tipo → ' + body.tipo);
-    if (body.tela !== undefined && TELAS.includes(body.tela)) set('tela', body.tela, 'Tela → ' + body.tela);
-    if (body.due !== undefined && (body.due === '' || /^\d{4}-\d\d-\d\d$/.test(body.due))) set('due', body.due, 'Prazo próprio → ' + (body.due || 'nenhum'));
-    if (body.etapa !== undefined && Number.isInteger(body.etapa) && body.etapa >= 0 && body.etapa <= OUT_OF_SCOPE) set('etapa', body.etapa, 'Etapa → ' + body.etapa);
+    for (const k of ['due', 'start']) if (body[k] !== undefined && (body[k] === '' || DAY.test(body[k]))) set(k, body[k], (k === 'due' ? 'Prazo → ' : 'Início → ') + (body[k] || 'nenhum'));
+    if (body.etapa !== undefined && (body.etapa === null || (Number.isInteger(body.etapa) && body.etapa >= 0 && body.etapa <= OUT_OF_SCOPE))) set('etapa', body.etapa, 'Etapa → ' + (body.etapa ?? 'nenhuma'));
     const pBefore = prio(t);
-    if (body.imp !== undefined) set('imp', clamp(body.imp, t.imp), null);
-    if (body.urg !== undefined) set('urg', clamp(body.urg, t.urg), null);
-    if (prio(t) !== pBefore) changes.push('Prioridade recalculada: ' + prio(t));
+    if (body.priority && PRIO_IMPURG[body.priority]) { set('imp', PRIO_IMPURG[body.priority][0]); set('urg', PRIO_IMPURG[body.priority][1]); }
+    if (body.imp !== undefined) set('imp', clamp(body.imp, t.imp));
+    if (body.urg !== undefined) set('urg', clamp(body.urg, t.urg));
+    if (prio(t) !== pBefore) changes.push('Prioridade → ' + prio(t));
+    if (body.recur !== undefined) {
+      const r = body.recur && ['day', 'week', 'month'].includes(body.recur.every) ? { every: body.recur.every, n: Math.max(1, Math.min(365, int(body.recur.n) || 1)) } : null;
+      set('recur', r, r ? `Recorrência: a cada ${r.n} ${{ day: 'dia(s)', week: 'semana(s)', month: 'mês(es)' }[r.every]}` : 'Recorrência removida');
+    }
+    if (body.list_id !== undefined && int(body.list_id) !== t.list_id) {
+      const to = await this.list(int(body.list_id));
+      const ok = statusesOf(to).some(s => s.k === t.status);
+      t.list_id = to.id;
+      if (!ok) t.status = (statusesOf(to).find(s => s.type === 'open') || statusesOf(to)[0]).k;
+      changes.push('Movida para a lista ' + to.name);
+    }
+    if (body.parent_id !== undefined) {
+      const pid = body.parent_id ? String(body.parent_id) : null;
+      if (pid === id) throw bad('Uma tarefa não pode ser subtarefa dela mesma.');
+      if (pid) await this.task(pid);
+      set('parent_id', pid, pid ? `Agora é subtarefa de ${pid}` : 'Deixou de ser subtarefa');
+    }
     if (!changes.length) return;
     await this.mutate(`${id}: ${changes.join(' · ')}`, author, async q => {
       await this.writeTask(q, t);
@@ -198,106 +553,247 @@ export class Store {
 
   async deleteTask(id, author) {
     const t = await this.task(id);
-    await this.mutate(`${id} excluída: ${t.t}`, author, q => q.run('DELETE FROM tasks WHERE id = ?', [id]), { kind: 'delete', taskId: id });
+    await this.mutate(`${id} excluída: ${t.t}`, author, async q => {
+      const ids = [id];
+      for (let i = 0; i < ids.length; i++) for (const c of await q.all('SELECT id FROM tasks WHERE parent_id = ?', [ids[i]])) ids.push(c.id);
+      for (const x of ids) {
+        await q.run('DELETE FROM attachments WHERE task_id = ?', [x]);
+        await q.run('DELETE FROM task_deps WHERE depends_on = ?', [x]);
+        await q.run('DELETE FROM tasks WHERE id = ?', [x]);
+      }
+    }, { kind: 'delete', taskId: id });
   }
 
+  async setAssignees(id, userIds, author) {
+    await this.task(id);
+    const valid = new Set((await this.db.all('SELECT id FROM users')).map(u => u.id));
+    const next = [...new Set((Array.isArray(userIds) ? userIds : []).map(Number))].filter(u => valid.has(u));
+    const prev = (await this.db.all('SELECT user_id FROM task_assignees WHERE task_id = ?', [id])).map(r => r.user_id);
+    const added = next.filter(u => !prev.includes(u));
+    const names = Object.fromEntries((await this.db.all('SELECT id, name FROM users')).map(u => [u.id, u.name]));
+    await this.mutate(`${id}: responsáveis → ${next.map(u => names[u]).join(', ') || 'ninguém'}`, author, async q => {
+      await q.run('DELETE FROM task_assignees WHERE task_id = ?', [id]);
+      for (const u of next) await q.run('INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)', [id, u]);
+      await this.log(q, id, 'Responsáveis: ' + (next.map(u => names[u]).join(', ') || 'ninguém'), author);
+      const t = await this.task(id, q);
+      const actor = await this.userByName(author, q);
+      for (const u of added) if (!actor || actor.id !== u) await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [u, Date.now(), 'assign', id, `Você é responsável por ${id}: ${t.t}`, n(author)]);
+    }, { taskId: id });
+  }
+
+  async setTags(id, tagIds, author) {
+    const t = await this.task(id);
+    const list = await this.list(t.list_id);
+    const valid = await this.db.all('SELECT id, name FROM tags WHERE space_id = ?', [list.space_id]);
+    const next = [...new Set((Array.isArray(tagIds) ? tagIds : []).map(Number))].filter(g => valid.some(v => v.id === g));
+    await this.mutate(`${id}: tags → ${next.map(g => valid.find(v => v.id === g).name).join(', ') || 'nenhuma'}`, author, async q => {
+      await q.run('DELETE FROM task_tags WHERE task_id = ?', [id]);
+      for (const g of next) await q.run('INSERT INTO task_tags (task_id, tag_id) VALUES (?, ?)', [id, g]);
+    }, { taskId: id });
+  }
+
+  async setField(id, fieldId, value, author) {
+    const t = await this.task(id);
+    const f = await this.db.get('SELECT * FROM fields WHERE id = ? AND list_id = ?', [fieldId, t.list_id]);
+    if (!f) throw notFound('Campo não encontrado nesta lista.');
+    let v = value === null || value === undefined || value === '' ? null : String(value).slice(0, 2000);
+    if (v !== null && (f.type === 'number' || f.type === 'money') && !Number.isFinite(+v)) throw bad('Valor numérico inválido.');
+    if (v !== null && f.type === 'date' && !DAY.test(v)) throw bad('Data inválida.');
+    if (v !== null && f.type === 'checkbox') v = v === 'true' || v === '1' ? '1' : null;
+    if (v !== null && f.type === 'select' && !JSON.parse(f.options).some(o => o.k === v)) throw bad('Opção inválida.');
+    await this.mutate(`${id}: ${f.name} atualizado`, author, async q => {
+      await q.run('DELETE FROM field_values WHERE task_id = ? AND field_id = ?', [id, fieldId]);
+      if (v !== null) await q.run('INSERT INTO field_values (task_id, field_id, value) VALUES (?, ?, ?)', [id, fieldId, v]);
+    }, { taskId: id });
+  }
+
+  async addDep(id, dependsOn, author) {
+    await this.task(id); await this.task(dependsOn);
+    if (id === dependsOn) throw bad('Uma tarefa não pode depender dela mesma.');
+    // Evita ciclo: dependsOn não pode (direta ou indiretamente) depender de id.
+    const seen = new Set([dependsOn]), stack = [dependsOn];
+    while (stack.length) {
+      for (const r of await this.db.all('SELECT depends_on FROM task_deps WHERE task_id = ?', [stack.pop()])) {
+        if (r.depends_on === id) throw bad('Isso criaria uma dependência circular.');
+        if (!seen.has(r.depends_on)) { seen.add(r.depends_on); stack.push(r.depends_on); }
+      }
+    }
+    await this.mutate(`${id} agora depende de ${dependsOn}`, author, async q => {
+      await q.run('INSERT INTO task_deps (task_id, depends_on) VALUES (?, ?) ON CONFLICT DO NOTHING', [id, dependsOn]);
+      await this.log(q, id, `Bloqueada por ${dependsOn}`, author);
+    }, { taskId: id });
+  }
+  async removeDep(id, dependsOn, author) {
+    await this.mutate(`${id} não depende mais de ${dependsOn}`, author, async q => {
+      await q.run('DELETE FROM task_deps WHERE task_id = ? AND depends_on = ?', [id, dependsOn]);
+      await this.log(q, id, `Dependência removida: ${dependsOn}`, author);
+    }, { taskId: id });
+  }
+
+  async addAttachment(id, body, author) {
+    await this.task(id);
+    const name = str(body.name, 200); if (!name) throw bad('Arquivo sem nome.');
+    const data = String(body.data || '');
+    const size = Math.floor(data.length * 3 / 4);
+    if (!data || size > MAX_FILE) throw bad('Arquivo vazio ou maior que 4 MB.');
+    let aid;
+    await this.mutate(`${id}: anexo ${name}`, author, async q => {
+      aid = (await q.get('INSERT INTO attachments (task_id, name, mime, size, data, user_name, at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+        [id, name, str(body.mime, 100) || 'application/octet-stream', size, data, n(author), Date.now()])).id;
+      await this.log(q, id, 'Anexo: ' + name, author);
+    }, { taskId: id, snapshot: false });
+    return aid;
+  }
+  async deleteAttachment(aid, author) {
+    const a = await this.attachment(aid);
+    await this.mutate(`${a.task_id}: anexo removido ${a.name}`, author, async q => {
+      await q.run('DELETE FROM attachments WHERE id = ?', [aid]);
+      await this.log(q, a.task_id, 'Anexo removido: ' + a.name, author);
+    }, { taskId: a.task_id, snapshot: false });
+  }
+
+  async startTimer(id, author) {
+    await this.task(id);
+    const me = await this.userByName(author);
+    const now = Date.now();
+    await this.mutate(`${id}: cronômetro iniciado`, author, async q => {
+      // Um cronômetro por pessoa: para o que estiver rodando.
+      if (me) await q.run('UPDATE time_entries SET end_at = ? WHERE user_id = ? AND end_at IS NULL', [now, me.id]);
+      await q.run('INSERT INTO time_entries (task_id, user_id, start_at, end_at, note) VALUES (?, ?, ?, NULL, ?)', [id, me?.id ?? null, now, '']);
+    }, { taskId: id, kind: 'time', snapshot: false });
+  }
+  async stopTimer(id, author) {
+    const me = await this.userByName(author);
+    await this.mutate(`${id}: cronômetro parado`, author, async q => {
+      await q.run(`UPDATE time_entries SET end_at = ? WHERE task_id = ? AND end_at IS NULL ${me ? 'AND user_id = ?' : ''}`, me ? [Date.now(), id, me.id] : [Date.now(), id]);
+    }, { taskId: id, kind: 'time', snapshot: false });
+  }
+  async addTime(id, body, author) {
+    await this.task(id);
+    const minutes = int(body.minutes);
+    if (!minutes || minutes <= 0 || minutes > 24 * 60) throw bad('Informe os minutos (1 a 1440).');
+    const me = await this.userByName(author);
+    const end = Date.now();
+    await this.mutate(`${id}: ${minutes} min registrados`, author, q => q.run('INSERT INTO time_entries (task_id, user_id, start_at, end_at, note) VALUES (?, ?, ?, ?, ?)',
+      [id, me?.id ?? null, end - minutes * 60000, end, str(body.note, 200)]), { taskId: id, kind: 'time' });
+  }
+  async deleteTime(eid, author) {
+    const e = await this.db.get('SELECT * FROM time_entries WHERE id = ?', [eid]); if (!e) throw notFound('Registro não encontrado.');
+    await this.mutate(`${e.task_id}: registro de tempo removido`, author, q => q.run('DELETE FROM time_entries WHERE id = ?', [eid]), { taskId: e.task_id, kind: 'time' });
+  }
+
+  // ----- checklist (tabela "subtasks", mantida por compatibilidade) -----
   async addSub(id, text, author) {
     await this.task(id);
-    const v = String(text || '').trim().slice(0, 300);
-    if (!v) throw new HttpError(400, 'Subtarefa vazia.');
-    await this.mutate(`${id}: subtarefa adicionada`, author, async q => {
+    const v = str(text); if (!v) throw bad('Item vazio.');
+    await this.mutate(`${id}: item de checklist adicionado`, author, async q => {
       await q.run('INSERT INTO subtasks (task_id, t, ok, pos) VALUES (?, ?, 0, (SELECT COALESCE(MAX(pos), 0) + 1 FROM subtasks WHERE task_id = ?))', [id, v, id]);
-      await this.log(q, id, 'Subtarefa: ' + v, author);
+      await this.log(q, id, 'Checklist: ' + v, author);
     }, { taskId: id });
   }
-
   async sub(id, sid) {
     const s = await this.db.get('SELECT * FROM subtasks WHERE id = ? AND task_id = ?', [sid, id]);
-    if (!s) throw new HttpError(404, 'Subtarefa não encontrada.');
+    if (!s) throw notFound('Item não encontrado.');
     return s;
   }
-
   async toggleSub(id, sid, ok, author) {
     const s = await this.sub(id, sid);
-    await this.mutate(`${id}: subtarefa ${ok ? 'concluída' : 'reaberta'}`, author, async q => {
+    await this.mutate(`${id}: checklist ${ok ? 'marcado' : 'desmarcado'}`, author, async q => {
       await q.run('UPDATE subtasks SET ok = ? WHERE id = ?', [ok ? 1 : 0, sid]);
-      await this.log(q, id, (ok ? 'Subtarefa concluída: ' : 'Subtarefa reaberta: ') + s.t, author);
+      await this.log(q, id, (ok ? 'Checklist concluído: ' : 'Checklist reaberto: ') + s.t, author);
     }, { taskId: id });
   }
-
   async deleteSub(id, sid, author) {
     const s = await this.sub(id, sid);
-    await this.mutate(`${id}: subtarefa removida`, author, async q => {
+    await this.mutate(`${id}: item de checklist removido`, author, async q => {
       await q.run('DELETE FROM subtasks WHERE id = ?', [sid]);
-      await this.log(q, id, 'Subtarefa removida: ' + s.t, author);
+      await this.log(q, id, 'Checklist removido: ' + s.t, author);
     }, { taskId: id });
   }
 
   async comment(id, text, author) {
-    await this.task(id);
-    const v = String(text || '').trim().slice(0, 2000);
-    if (!v) throw new HttpError(400, 'Comentário vazio.');
-    await this.mutate(`${id}: comentário — ${v.slice(0, 80)}`, author, q => this.log(q, id, 'Comentário: ' + v, author), { kind: 'comment', taskId: id });
+    const t = await this.task(id);
+    const v = String(text || '').trim().slice(0, 4000);
+    if (!v) throw bad('Comentário vazio.');
+    const users = await this.db.all('SELECT id, name FROM users WHERE active = 1');
+    const mentioned = users.filter(u => new RegExp('@' + u.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu').test(v)).map(u => u.id);
+    await this.mutate(`${id}: comentário — ${v.slice(0, 80)}`, author, async q => {
+      await this.log(q, id, 'Comentário: ' + v, author);
+      const actor = await this.userByName(author, q);
+      const at = Date.now();
+      for (const u of mentioned) if (!actor || actor.id !== u) await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [u, at, 'mention', id, `${author || 'Alguém'} mencionou você em ${id}: ${v.slice(0, 140)}`, n(author)]);
+      const assignees = (await q.all('SELECT user_id FROM task_assignees WHERE task_id = ?', [id])).map(r => r.user_id).filter(u => !mentioned.includes(u) && (!actor || actor.id !== u));
+      for (const u of assignees) await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [u, at, 'comment', id, `${author || 'Alguém'} comentou em ${id} (${t.t}): ${v.slice(0, 120)}`, n(author)]);
+    }, { kind: 'comment', taskId: id });
   }
 
-  async updateEtapa(id, body, author) {
-    const e = await this.db.get('SELECT * FROM etapas WHERE id = ?', [id]);
-    if (!e) throw new HttpError(404, 'Etapa não encontrada.');
+  // ======================= etapas (listas com cronograma) =======================
+  async stage(listId, num) {
+    const e = await this.db.get('SELECT * FROM stages WHERE list_id = ? AND num = ?', [listId, num]);
+    if (!e) throw notFound('Etapa não encontrada.');
+    return e;
+  }
+  async updateEtapa(num, body, author, listId = 1) {
+    const e = await this.stage(listId, num);
     const next = { ...e };
     const parts = [];
-    for (const k of ['s', 'e']) {
-      if (body[k] !== undefined && (body[k] === '' || /^\d{4}-\d\d-\d\d$/.test(body[k]))) { next[k] = body[k]; parts.push((k === 's' ? 'início ' : 'entrega ') + (body[k] || '—')); }
-    }
+    for (const k of ['s', 'e']) if (body[k] !== undefined && (body[k] === '' || DAY.test(body[k]))) { next[k] = body[k]; parts.push((k === 's' ? 'início ' : 'entrega ') + (body[k] || '—')); }
+    if (body.n !== undefined && str(body.n, 120)) { next.n = str(body.n, 120); parts.push('nome'); }
     if (body.val !== undefined && VAL.some(([k]) => k === body.val)) { next.val = body.val; parts.push('validação: ' + VAL.find(([k]) => k === body.val)[1]); }
     if (!parts.length) return;
-    await this.mutate(`Etapa ${id}: ${parts.join(' · ')}`, author, q => q.run('UPDATE etapas SET s = ?, e = ?, val = ? WHERE id = ?', [next.s, next.e, next.val, id]), { kind: 'etapa' });
+    await this.mutate(`Etapa ${num}: ${parts.join(' · ')}`, author, q => q.run('UPDATE stages SET n = ?, s = ?, e = ?, val = ? WHERE id = ?', [next.n, next.s, next.e, next.val, e.id]), { kind: 'etapa' });
   }
-
-  async startEtapa(id, author) {
-    const S = await this.getState();
-    const count = S.tasks.filter(t => t.etapa === id && t.status === 'backlog').length;
-    if (!count) return 0;
-    await this.mutate(`Etapa ${id} iniciada (${count} atividades para "A fazer")`, author, async q => {
-      const cur = await this.getState(q);
-      for (const t of cur.tasks.filter(x => x.etapa === id && x.status === 'backlog')) {
-        const txt = applyStatus(t, 'todo', cur.cfg);
+  async startEtapa(num, author, listId = 1) {
+    await this.stage(listId, num);
+    const list = await this.list(listId);
+    const backlog = await this.db.all("SELECT id FROM tasks WHERE list_id = ? AND etapa = ? AND status = 'backlog'", [listId, num]);
+    if (!backlog.length) return 0;
+    const open = (statusesOf(list).find(s => s.type === 'open') || statusesOf(list)[0]).k;
+    const cfg = await this.cfg();
+    await this.mutate(`Etapa ${num} iniciada (${backlog.length} tarefas para "A fazer")`, author, async q => {
+      for (const { id } of backlog) {
+        const t = await this.task(id, q);
+        const txt = applyStatus(t, open, cfg, Date.now(), list);
         await this.writeTask(q, t);
-        await this.log(q, t.id, txt, author);
+        await this.log(q, id, txt, author);
       }
     }, { kind: 'etapa' });
-    return count;
+    return backlog.length;
   }
 
+  // ======================= aceite, pendências, SLA =======================
   async updateAc(id, ok, author) {
-    const a = await this.db.get('SELECT * FROM ac WHERE id = ?', [id]);
-    if (!a) throw new HttpError(404, 'Item de aceite não encontrado.');
-    await this.mutate(`Aceite ${id} ${ok ? 'aprovado' : 'reaberto'}: ${a.t}`, author,
-      q => q.run('UPDATE ac SET ok = ?, at = ? WHERE id = ?', [ok ? 1 : 0, ok ? Date.now() : null, id]), { kind: 'aceite' });
+    const a = await this.db.get('SELECT * FROM ac WHERE id = ?', [id]); if (!a) throw notFound('Item de aceite não encontrado.');
+    await this.mutate(`Aceite ${id} ${ok ? 'aprovado' : 'reaberto'}: ${a.t}`, author, q => q.run('UPDATE ac SET ok = ?, at = ? WHERE id = ?', [ok ? 1 : 0, ok ? Date.now() : null, id]), { kind: 'aceite' });
   }
-
   async updatePd(id, body, author) {
-    const p = await this.db.get('SELECT * FROM pd WHERE id = ?', [id]);
-    if (!p) throw new HttpError(404, 'Ponto em aberto não encontrado.');
+    const p = await this.db.get('SELECT * FROM pd WHERE id = ?', [id]); if (!p) throw notFound('Ponto em aberto não encontrado.');
     const dec = typeof body.dec === 'string' ? body.dec.slice(0, 4000) : p.dec;
     const done = body.done !== undefined ? (body.done ? 1 : 0) : p.done;
     const label = body.done !== undefined && done !== p.done ? `Ponto em aberto ${id} ${done ? 'resolvido' : 'reaberto'}` : `Ponto em aberto ${id}: decisão registrada`;
     await this.mutate(label, author, q => q.run('UPDATE pd SET dec = ?, done = ? WHERE id = ?', [dec, done, id]), { kind: 'pendencia' });
   }
-
   async updateCfg(body, author) {
     const c = await this.cfg();
     if (body.h0 !== undefined) { const v = parseInt(body.h0, 10); if (v >= 0 && v < 24) c.h0 = v; }
     if (body.h1 !== undefined) { const v = parseInt(body.h1, 10); if (v > 0 && v <= 24) c.h1 = v; }
-    if (c.h1 <= c.h0) throw new HttpError(400, 'O fim do expediente precisa ser depois do início.');
+    if (c.h1 <= c.h0) throw bad('O fim do expediente precisa ser depois do início.');
     for (const p of ['P1', 'P2', 'P3', 'P4']) {
-      const s = body.sla?.[p];
-      if (!s) continue;
+      const s = body.sla?.[p]; if (!s) continue;
       if (+s.r > 0) c.sla[p].r = +s.r;
       if (+s.s > 0) c.sla[p].s = +s.s;
     }
     await this.mutate('Política de SLA alterada', author, q => q.run(UPSERT_CFG, ['settings', JSON.stringify(c)]), { kind: 'sla' });
   }
 
+  // ======================= notificações =======================
+  async markRead(userId, ids) {
+    if (!userId) return;
+    if (ids === 'all') await this.db.run('UPDATE notifications SET read = 1 WHERE user_id = ?', [userId]);
+    else for (const id of (Array.isArray(ids) ? ids : []).map(Number)) await this.db.run('UPDATE notifications SET read = 1 WHERE id = ? AND user_id = ?', [id, userId]);
+  }
+
+  // ======================= desfazer, importar, restaurar =======================
   async undo(author) {
     const snap = await this.db.get('SELECT id, label FROM snapshots ORDER BY id DESC LIMIT 1');
     if (!snap) throw new HttpError(409, 'Nada para desfazer.');
@@ -309,17 +805,86 @@ export class Store {
     }, { kind: 'undo', snapshot: false });
     return snap.label;
   }
-
   async importState(S, author) { await this.mutate('Backup importado', author, q => this.replaceState(q, S), { kind: 'import' }); }
-
   async reset(author) {
-    const seed = readSeed();
-    await this.mutate('Painel restaurado para o conteúdo original da ata', author, async q => {
-      await this.replaceState(q, seed.state);
-      await q.run(UPSERT_DOC, ['ata', seed.ata]);
-      await q.run(UPSERT_DOC, ['transcricao', seed.transcricao]);
-    }, { kind: 'import' });
+    const { readSeed } = await import('./db.js');
+    await this.mutate('Restaurado o conteúdo original da ata', author, q => this.replaceState(q, readSeed().state), { kind: 'import' });
   }
+
+  // ======================= pessoas (contas) =======================
+  async createUser(body, author) {
+    const name = str(body.name, 60); if (!name) throw bad('Informe o nome.');
+    if (await this.db.get('SELECT id FROM users WHERE name = ?', [name])) throw bad('Já existe alguém com esse nome.');
+    const email = str(body.email, 120).toLowerCase() || null;
+    if (email && (await this.db.get('SELECT id FROM users WHERE email = ?', [email]))) throw bad('Esse e-mail já está em uso.');
+    const role = ['admin', 'member', 'guest'].includes(body.role) ? body.role : 'member';
+    const count = (await this.db.get('SELECT COUNT(*) AS c FROM users')).c;
+    let id;
+    await this.mutate(`Pessoa adicionada: ${name}`, author, async q => {
+      id = (await q.get('INSERT INTO users (name, email, role, color, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id', [name, email, role, userColor(count), Date.now()])).id;
+    }, { kind: 'people', snapshot: false });
+    return id;
+  }
+  async updateUser(id, body, author) {
+    const u = await this.db.get('SELECT * FROM users WHERE id = ?', [id]); if (!u) throw notFound('Pessoa não encontrada.');
+    const next = { name: u.name, email: u.email, role: u.role, active: u.active };
+    if (body.name !== undefined && str(body.name, 60)) {
+      const nm = str(body.name, 60);
+      if (nm !== u.name && (await this.db.get('SELECT id FROM users WHERE name = ?', [nm]))) throw bad('Já existe alguém com esse nome.');
+      next.name = nm;
+    }
+    if (body.email !== undefined) {
+      const em = str(body.email, 120).toLowerCase() || null;
+      if (em && em !== u.email && (await this.db.get('SELECT id FROM users WHERE email = ?', [em]))) throw bad('Esse e-mail já está em uso.');
+      next.email = em;
+    }
+    if (body.role !== undefined && ['admin', 'member', 'guest'].includes(body.role)) next.role = body.role;
+    if (body.active !== undefined) next.active = body.active ? 1 : 0;
+    if (u.role === 'admin' && (next.role !== 'admin' || !next.active)) {
+      const admins = (await this.db.get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND active = 1")).c;
+      if (admins <= 1) throw bad('Precisa existir pelo menos um administrador ativo.');
+    }
+    await this.mutate(`Pessoa atualizada: ${next.name}`, author, async q => {
+      await q.run('UPDATE users SET name = ?, email = ?, role = ?, active = ? WHERE id = ?', [next.name, next.email, next.role, next.active, id]);
+      if (next.name !== u.name) await q.run('UPDATE logs SET author = ? WHERE author = ?', [next.name, u.name]);
+    }, { kind: 'people', snapshot: false });
+  }
+  async setPasswordHash(id, hash) { await this.db.run('UPDATE users SET pass_hash = ? WHERE id = ?', [hash, id]); }
+  async createInvite(userId, author) {
+    const u = await this.db.get('SELECT * FROM users WHERE id = ?', [userId]); if (!u) throw notFound('Pessoa não encontrada.');
+    const { randomBytes } = await import('node:crypto');
+    const token = randomBytes(24).toString('base64url');
+    const now = Date.now();
+    await this.db.tx(async q => {
+      await q.run('DELETE FROM invites WHERE user_id = ?', [userId]);
+      await q.run('INSERT INTO invites (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [token, userId, now, now + 7 * 864e5]);
+    });
+    void author;
+    return token;
+  }
+  async inviteUser(token) {
+    const inv = await this.db.get('SELECT * FROM invites WHERE token = ?', [String(token || '')]);
+    if (!inv || inv.expires_at < Date.now()) throw notFound('Convite inválido ou expirado. Peça um novo link.');
+    const u = await this.db.get('SELECT id, name, email FROM users WHERE id = ?', [inv.user_id]);
+    if (!u) throw notFound('Convite inválido.');
+    return u;
+  }
+  async consumeInvite(token) { await this.db.run('DELETE FROM invites WHERE token = ?', [String(token || '')]); }
 }
 
+function validStatuses(arr) {
+  if (!Array.isArray(arr) || !arr.length || arr.length > 20) throw bad('Informe de 1 a 20 status.');
+  const types = ['backlog', 'open', 'active', 'pause', 'done'];
+  const seen = new Set();
+  const out = arr.map((s, i) => {
+    const n = str(s.n, 40); if (!n) throw bad('Todo status precisa de nome.');
+    const type = types.includes(s.type) ? s.type : 'active';
+    let k = type === 'done' ? 'done' : str(s.k, 30).replace(/[^\w-]/g, '') || 's' + (i + 1);
+    if (seen.has(k)) k = k + '-' + (i + 1);
+    seen.add(k);
+    return { k, n, c: str(s.c, 20) || '#8a8f98', type };
+  });
+  if (out.filter(s => s.type === 'done').length !== 1) throw bad('A lista precisa de exatamente um status do tipo "Concluído".');
+  return out;
+}
 function clamp(v, d) { v = parseInt(v, 10); return v >= 1 && v <= 3 ? v : d; }

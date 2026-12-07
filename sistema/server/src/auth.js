@@ -1,6 +1,6 @@
 // Acesso por senha única da equipe (APP_PASSWORD).
 // Depois do login, um cookie assinado (HMAC) vale por 30 dias. Trocar a senha derruba todas as sessões.
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
 
 const COOKIE = 'dav_s';
 const MAX_AGE = 30 * 24 * 3600;
@@ -34,12 +34,34 @@ export function readCookie(req, name = COOKIE) {
   return null;
 }
 
+/**
+ * Sessão: "exp.sig" (senha da equipe) ou "u<id>.exp.sig" (conta individual).
+ * Devolve null (sem sessão) ou { uid } — uid null quando é a senha da equipe.
+ */
+export function session(req, cfg) {
+  const v = readCookie(req);
+  if (!v) return null;
+  const parts = v.split('.');
+  const [uidPart, exp, sig] = parts.length === 3 ? parts : [null, ...parts];
+  if (!sig || !(+exp > Date.now() / 1000)) return null;
+  const payload = uidPart ? uidPart + '.' + exp : exp;
+  if (!safeEq(sig, sign(cfg.secret, payload))) return null;
+  return { uid: uidPart ? +uidPart.slice(1) : null };
+}
+
 export function isAuthed(req, cfg) {
   if (!cfg.required) return true;
-  const v = readCookie(req);
-  if (!v) return false;
-  const [exp, sig] = v.split('.');
-  return +exp > Date.now() / 1000 && !!sig && safeEq(sig, sign(cfg.secret, exp));
+  return !!session(req, cfg);
+}
+
+export function hashPassword(pw) {
+  const salt = randomBytes(16).toString('base64url');
+  return 'scrypt$' + salt + '$' + scryptSync(String(pw), salt, 32).toString('base64url');
+}
+export function verifyPassword(pw, hash) {
+  const [kind, salt, h] = String(hash || '').split('$');
+  if (kind !== 'scrypt' || !salt || !h) return false;
+  return safeEq(scryptSync(String(pw), salt, 32).toString('base64url'), h);
 }
 
 export function checkPassword(given, cfg) {
@@ -47,9 +69,10 @@ export function checkPassword(given, cfg) {
   return cfg.required && timingSafeEqual(h(given), h(cfg.password));
 }
 
-export function sessionCookie(cfg) {
+export function sessionCookie(cfg, uid = null) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
-  return `${COOKIE}=${exp}.${sign(cfg.secret, exp)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}${cfg.secure ? '; Secure' : ''}`;
+  const payload = uid ? `u${uid}.${exp}` : String(exp);
+  return `${COOKIE}=${payload}.${sign(cfg.secret, payload)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}${cfg.secure ? '; Secure' : ''}`;
 }
 
 export const clearCookie = cfg => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cfg.secure ? '; Secure' : ''}`;

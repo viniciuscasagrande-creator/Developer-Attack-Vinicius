@@ -1,17 +1,35 @@
 // Regras de negócio compartilhadas entre servidor e cliente:
 // status, prioridade ITIL (impacto × urgência), horas úteis e relógio de SLA.
 
-export const STATUS = [
-  { k: 'backlog', n: 'Backlog', c: '#8a8f98' },
-  { k: 'todo', n: 'A fazer', c: '#7d93f0' },
-  { k: 'doing', n: 'Em andamento', c: '#1240e0' },
-  { k: 'review', n: 'Aguardando validação', c: '#e0a020', pause: true },
-  { k: 'blocked', n: 'Bloqueado', c: '#d4002a', pause: true },
-  { k: 'done', n: 'Concluído', c: '#11804a' },
+// Status são definidos por lista. Cada status tem um "tipo", que decide o comportamento:
+//  backlog (não iniciado, relógio parado) · open (a fazer) · active (em andamento) · pause (relógio pausado) · done (concluído)
+export const STATUS_TYPES = [
+  ['backlog', 'Não iniciado'], ['open', 'A fazer'], ['active', 'Em andamento'], ['pause', 'Pausa o SLA'], ['done', 'Concluído'],
 ];
+export const RADAR_STATUSES = [
+  { k: 'backlog', n: 'Backlog', c: '#8a8f98', type: 'backlog' },
+  { k: 'todo', n: 'A fazer', c: '#7d93f0', type: 'open' },
+  { k: 'doing', n: 'Em andamento', c: '#1240e0', type: 'active' },
+  { k: 'review', n: 'Aguardando validação', c: '#e0a020', type: 'pause' },
+  { k: 'blocked', n: 'Bloqueado', c: '#d4002a', type: 'pause' },
+  { k: 'done', n: 'Concluído', c: '#11804a', type: 'done' },
+];
+export const DEFAULT_STATUSES = [
+  { k: 'todo', n: 'A fazer', c: '#8a8f98', type: 'open' },
+  { k: 'doing', n: 'Em andamento', c: '#1240e0', type: 'active' },
+  { k: 'review', n: 'Em revisão', c: '#e0a020', type: 'active' },
+  { k: 'done', n: 'Concluído', c: '#11804a', type: 'done' },
+];
+// Compatibilidade: telas e testes antigos usam STATUS (status do Radar).
+export const STATUS = RADAR_STATUSES.map(s => ({ ...s, pause: s.type === 'pause' }));
 export const STATUS_KEYS = STATUS.map(s => s.k);
-export const statusName = k => (STATUS.find(s => s.k === k) || STATUS[0]).n;
-export const isPause = k => !!(STATUS.find(s => s.k === k) || {}).pause;
+export const statusesOf = list => (list && Array.isArray(list.statuses) && list.statuses.length ? list.statuses : RADAR_STATUSES);
+export const statusOf = (list, k) => { const a = statusesOf(list); return a.find(s => s.k === k) || a[0]; };
+export const statusName = (k, list) => statusOf(list, k).n;
+export const isPause = (k, list) => statusOf(list, k).type === 'pause';
+export const isDone = (t, list) => statusOf(list, t.status).type === 'done';
+export const PRIO_FLAGS = { P1: '#d4002a', P2: '#e0a020', P3: '#1240e0', P4: '#8a8f98' };
+export const PRIO_IMPURG = { P1: [1, 1], P2: [1, 2], P3: [2, 2], P4: [3, 3] };
 
 export const LV = ['', 'Alto', 'Médio', 'Baixo'];
 export const LVU = ['', 'Alta', 'Média', 'Baixa'];
@@ -106,16 +124,17 @@ export const isLate = (t, etapas, now = Date.now()) => {
  * Mesmas regras do painel original: o relógio começa ao sair do backlog (ou na hora, se começar antes
  * do horário planejado), pausa em "Aguardando validação"/"Bloqueado" e a resposta é a 1ª vez em andamento.
  */
-export function applyStatus(t, k, cfg, now = Date.now()) {
+export function applyStatus(t, k, cfg, now = Date.now(), list = null) {
   const prev = t.status;
   if (prev === k) return null;
-  if (k !== 'backlog' && (!t.openedAt || (t.openedAt > now && k !== 'todo'))) t.openedAt = now;
+  const type = statusOf(list, k).type;
+  if (type !== 'backlog' && (!t.openedAt || (t.openedAt > now && type !== 'open'))) t.openedAt = now;
   if (t.pauseStart) { t.pausedMs = (t.pausedMs || 0) + biz(t.pauseStart, now, cfg); t.pauseStart = null; }
-  if (isPause(k)) t.pauseStart = now;
-  if (!t.respondedAt && ['doing', 'review', 'done'].includes(k)) t.respondedAt = now;
-  t.resolvedAt = k === 'done' ? now : null;
+  if (type === 'pause') t.pauseStart = now;
+  if (!t.respondedAt && ['active', 'pause', 'done'].includes(type)) t.respondedAt = now;
+  t.resolvedAt = type === 'done' ? now : null;
   t.status = k;
-  return 'Status: ' + statusName(prev) + ' → ' + statusName(k);
+  return 'Status: ' + statusName(prev, list) + ' → ' + statusName(k, list);
 }
 
 export const pctDone = a => (a.length ? Math.round(a.filter(t => t.status === 'done').length / a.length * 100) : 0);

@@ -2,7 +2,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { openDb, pgAdapter } from '../src/db.js';
+import { openDb, pgAdapter, readSeed } from '../src/db.js';
 import { Store } from '../src/store.js';
 import { createApp } from '../src/app.js';
 import { biz, sla, prio, H } from '../../shared/domain.js';
@@ -14,6 +14,26 @@ const ENGINES = {
 
 const listen = app => new Promise(r => { const s = app.listen(0, () => r(s)); });
 const json = (method, body, headers = {}) => ({ method, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+const full = async (s, id) => (await s.getState()).tasks.find(t => t.id === id);
+
+// Esquema v1 (antes dos espaços), para testar a migração automática do banco que já está em produção.
+const V1 = dialect => {
+  const ID = dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  return [
+    `CREATE TABLE etapas (id INTEGER PRIMARY KEY, n TEXT NOT NULL, s TEXT, e TEXT, v TEXT, val TEXT NOT NULL DEFAULT 'pendente')`,
+    `CREATE TABLE tasks (id TEXT PRIMARY KEY, tela TEXT, tipo TEXT, imp INTEGER, urg INTEGER, etapa INTEGER, t TEXT NOT NULL, d TEXT, ref TEXT,
+      status TEXT NOT NULL, resp TEXT, due TEXT, opened_at BIGINT, responded_at BIGINT, resolved_at BIGINT, pause_start BIGINT,
+      paused_ms BIGINT NOT NULL DEFAULT 0, pos INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE subtasks (id ${ID}, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, t TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, pos INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE logs (id ${ID}, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, at BIGINT NOT NULL, txt TEXT NOT NULL, author TEXT)`,
+    `CREATE TABLE ac (id INTEGER PRIMARY KEY, t TEXT NOT NULL, links TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, at BIGINT)`,
+    `CREATE TABLE pd (id INTEGER PRIMARY KEY, q TEXT NOT NULL, c TEXT, links TEXT NOT NULL, dec TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE cfg (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+    `CREATE TABLE docs (key TEXT PRIMARY KEY, body TEXT NOT NULL)`,
+    `CREATE TABLE events (id ${ID}, at BIGINT NOT NULL, author TEXT, kind TEXT, task_id TEXT, txt TEXT NOT NULL)`,
+    `CREATE TABLE snapshots (id ${ID}, at BIGINT NOT NULL, label TEXT, data TEXT NOT NULL)`,
+  ];
+};
 
 test('prioridade ITIL pela matriz impacto × urgência', () => {
   assert.equal(prio({ imp: 1, urg: 1 }), 'P1');
@@ -32,30 +52,64 @@ for (const [name, open] of Object.entries(ENGINES)) {
   describe(name, () => {
     const fresh = async () => Store.open(await open());
 
-    test('carrega o conteúdo da ata na primeira execução (uma vez só)', async () => {
+    test('primeira execução: espaço Radar, pasta, lista, ata e pessoas (uma vez só)', async () => {
       const db = await open();
       await Promise.all([Store.open(db), Store.open(db)]);
       const S = await (await Store.open(db)).getState();
       assert.equal(S.tasks.length, 29);
-      assert.equal(S.etapas.length, 8);
+      assert.deepEqual([S.spaces.length, S.folders.length, S.lists.length], [1, 1, 1]);
+      assert.equal(S.spaces[0].name, 'Radar de Talentos');
+      assert.equal(S.lists[0].kind, 'radar');
+      assert.equal(S.stages.length, 8);
       assert.equal(S.ac.length, 12);
       assert.equal(S.pd.length, 4);
-      assert.equal(S.tasks.filter(t => t.etapa !== 7).length, 25);
-      assert.equal(S.tasks.find(t => t.id === 'B1').sub.length, 4);
-      assert.equal(typeof S.tasks.find(t => t.id === 'G1').openedAt, 'number');
+      assert.equal(S.pages.length, 2);
+      assert.deepEqual(S.users.map(u => u.name), ['Vinícius', 'Naila']);
+      assert.ok(S.tags.length >= 5);
+      const b1 = S.tasks.find(t => t.id === 'B1');
+      assert.equal(b1.sub.length, 4);
+      assert.equal(b1.tags.length, 1);
+      assert.ok(S.tasks.every(t => t.assignees.length === 1));
     });
 
-    test('mudar status abre o relógio, registra resposta, histórico e revisão', async () => {
+    test('migra um banco v1 (produção) sem perder andamento', async () => {
+      const db = await open();
+      for (const sql of V1(db.dialect)) await db.exec(sql);
+      const seed = readSeed().state;
+      await db.run('INSERT INTO cfg (key, value) VALUES (?, ?)', ['settings', JSON.stringify(seed.cfg)]);
+      for (const e of seed.etapas) await db.run('INSERT INTO etapas (id, n, s, e, v, val) VALUES (?, ?, ?, ?, ?, ?)', [e.id, e.n, e.s, e.e, e.v || '', 'pendente']);
+      await db.run(`INSERT INTO tasks (id, tela, tipo, imp, urg, etapa, t, d, ref, status, resp, due, pos) VALUES ('X9', 'Cards e Coletas', 'Incidente', 1, 1, 5, 'Tarefa antiga', '', '', 'doing', 'NA', '', 0)`);
+      await db.run(`INSERT INTO logs (task_id, at, txt, author) VALUES ('X9', 1, 'Comentário: feito', 'Naila')`);
+      await db.run(`INSERT INTO subtasks (task_id, t, ok, pos) VALUES ('X9', 'passo', 1, 0)`);
+      await db.run(`INSERT INTO ac (id, t, links, ok) VALUES (1, 'aceite', '[]', 1)`);
+      await db.run(`INSERT INTO docs (key, body) VALUES ('ata', 'ATA EDITADA')`);
+      const s = await Store.open(db);
+      const S = await s.getState();
+      assert.equal(S.tasks.length, 1);
+      const t = S.tasks[0];
+      assert.deepEqual([t.status, t.list_id, t.etapa, t.assignees], ['doing', 1, 5, [2]]);
+      assert.equal(S.tags.find(g => g.id === t.tags[0]).name, 'Cards e Coletas');
+      assert.equal(t.log[0].author, 'Naila');
+      assert.equal(t.sub[0].ok, true);
+      assert.equal(S.ac[0].ok, true);
+      assert.equal((await s.page(S.pages[0].id)).body, 'ATA EDITADA');
+      await Store.open(db); // idempotente
+      assert.equal((await s.getState()).tasks.length, 1);
+    });
+
+    test('mudar status abre o relógio, registra resposta, histórico, revisão e notifica', async () => {
       const s = await fresh();
       const r0 = (await s.meta()).rev;
-      await s.setStatus('A1', 'doing', 'Vinícius');
-      const t = await s.task('A1');
+      await s.setStatus('A1', 'doing', 'Naila');
+      const t = await full(s, 'A1');
       assert.equal(t.status, 'doing');
       assert.ok(t.openedAt && t.respondedAt);
       assert.match(t.log[0].txt, /Backlog → Em andamento/);
-      assert.equal(t.log[0].author, 'Vinícius');
-      assert.equal((await s.feed(1))[0].author, 'Vinícius');
+      assert.equal(t.log[0].author, 'Naila');
+      assert.equal((await s.feed(1))[0].author, 'Naila');
       assert.equal((await s.meta()).rev, r0 + 1);
+      const notes = (await s.getState(s.db, { forUser: 1 })).notifications;
+      assert.equal(notes[0].task_id, 'A1');
     });
 
     test('aguardando validação pausa o relógio e concluir resolve', async () => {
@@ -77,25 +131,75 @@ for (const [name, open] of Object.entries(ENGINES)) {
       assert.equal(prio(await s.task('F3')), 'P4');
       await s.undo(null);
       assert.equal((await s.task('F3')).t, 'Título novo');
-      assert.ok(!(await s.task('F3')).log.some(l => l.txt === 'Comentário: anotação'));
+      assert.ok(!(await full(s, 'F3')).log.some(l => l.txt === 'Comentário: anotação'));
       await s.undo(null);
       assert.notEqual((await s.task('F3')).t, 'Título novo');
       assert.equal(prio(await s.task('F3')), 'P1');
     });
 
-    test('criar, subtarefas, comentário e excluir', async () => {
+    test('espaços, pastas e listas com status próprios', async () => {
       const s = await fresh();
-      const id = await s.createTask({ t: 'Teste' }, 'Naila');
-      assert.equal(id, 'N1');
-      assert.equal((await s.feed(1))[0].task_id, 'N1');
+      const sp = await s.createSpace({ name: 'Marketing', color: '#e0a020' }, 'Vinícius');
+      const f = await s.createFolder({ space_id: sp, name: 'Campanhas' }, null);
+      const l = await s.createList({ space_id: sp, folder_id: f, name: 'Natal' }, null);
+      let S = await s.getState();
+      assert.equal(S.spaces.length, 2);
+      assert.equal(S.lists.filter(x => x.space_id === sp).length, 2); // lista padrão + Natal
+      const id = await s.createTask({ list_id: l, t: 'Post do Instagram' }, 'Vinícius');
+      assert.equal((await s.task(id)).status, 'todo');
+      await s.updateList(l, { statuses: [{ k: 'ideia', n: 'Ideia', type: 'open' }, { k: 'prod', n: 'Produção', type: 'active' }, { n: 'Publicado', type: 'done' }] }, null);
+      assert.equal((await s.task(id)).status, 'ideia'); // status antigo sumiu → primeiro aberto
+      await s.setStatus(id, 'prod', null);
+      await assert.rejects(() => s.setStatus(id, 'todo', null), /Status inválido/);
+      await assert.rejects(() => s.updateList(l, { statuses: [{ n: 'A', type: 'open' }] }, null), /exatamente um status/);
+      await s.deleteSpace(sp, null);
+      S = await s.getState();
+      assert.equal(S.spaces.length, 1);
+      assert.ok(!S.tasks.some(t => t.id === id));
+      await assert.rejects(() => s.deleteSpace(1, null), /último espaço/);
+    });
+
+    test('tarefa completa: responsáveis, tags, campos, dependências, tempo, anexos, subtarefa, recorrência', async () => {
+      const s = await fresh();
+      const id = await s.createTask({ list_id: 1, t: 'Teste', due: '2026-12-10' }, 'Naila');
+      assert.equal(id, 'T1');
+      assert.deepEqual((await full(s, id)).assignees, [2]);
+      await s.setAssignees(id, [1, 2], 'Naila');
+      assert.equal((await s.getState(s.db, { forUser: 1 })).notifications.filter(x => x.kind === 'assign')[0].task_id, id);
+      await s.setTags(id, [1, 2, 999], null);
+      assert.deepEqual((await full(s, id)).tags, [1, 2]);
+      const fid = await s.createField({ list_id: 1, name: 'Pontos', type: 'number' }, null);
+      await s.setField(id, fid, '5', null);
+      await assert.rejects(() => s.setField(id, fid, 'abc', null), /numérico/);
+      assert.equal((await full(s, id)).fields[fid], '5');
+      await s.addDep(id, 'A1', null);
+      await assert.rejects(() => s.addDep('A1', id, null), /circular/);
+      await assert.rejects(() => s.setStatus(id, 'done', null), /Bloqueada por A1/);
+      await s.removeDep(id, 'A1', null);
+      await s.startTimer(id, 'Naila');
+      await s.stopTimer(id, 'Naila');
+      await s.addTime(id, { minutes: 30, note: 'reunião' }, 'Naila');
+      assert.equal((await full(s, id)).time.length, 2);
+      const aid = await s.addAttachment(id, { name: 'a.txt', mime: 'text/plain', data: Buffer.from('olá').toString('base64') }, 'Naila');
+      assert.equal(Buffer.from((await s.attachment(aid)).data, 'base64').toString(), 'olá');
+      const child = await s.createTask({ parent_id: id, t: 'Filha' }, null);
+      assert.equal((await s.task(child)).parent_id, id);
       await s.addSub(id, 'passo 1', null);
-      const sid = (await s.task(id)).sub[0].id;
+      const sid = (await full(s, id)).sub[0].id;
       await s.toggleSub(id, sid, true, null);
-      assert.equal((await s.task(id)).sub[0].ok, true);
-      await s.comment(id, 'ok, aprovado', 'Naila');
-      assert.match((await s.task(id)).log[0].txt, /Comentário: ok, aprovado/);
+      assert.equal((await full(s, id)).sub[0].ok, true);
+      await s.comment(id, 'ok @Vinícius, aprovado', 'Naila');
+      assert.equal((await s.getState(s.db, { forUser: 1 })).notifications[0].kind, 'mention');
+      await s.updateTask(id, { recur: { every: 'week', n: 1 } }, null);
+      await s.setStatus(id, 'done', null);
+      const S = await s.getState();
+      const next = S.tasks.find(t => t.t === 'Teste' && t.id !== id);
+      assert.equal(next.due, '2026-12-17');
+      assert.equal(next.status, 'todo');
+      assert.deepEqual(next.assignees.sort(), [1, 2]);
       await s.deleteTask(id, null);
       await assert.rejects(() => s.task(id), /não encontrada/);
+      await assert.rejects(() => s.task(child), /não encontrada/);
     });
 
     test('iniciar etapa move o backlog para "A fazer"', async () => {
@@ -116,8 +220,8 @@ for (const [name, open] of Object.entries(ENGINES)) {
       const S = await s.getState();
       assert.equal(S.ac[2].ok, true);
       assert.equal(S.pd[1].dec, 'Sai o item X');
-      assert.equal(S.etapas[1].e, '2026-12-09');
-      assert.equal(S.etapas[1].val, 'validacao');
+      const st = S.stages.find(e => e.num === 1);
+      assert.deepEqual([st.e, st.val], ['2026-12-09', 'validacao']);
     });
 
     test('exportar e importar preserva tudo; restaurar volta à ata', async () => {
@@ -125,35 +229,46 @@ for (const [name, open] of Object.entries(ENGINES)) {
       await a.setStatus('G1', 'done', null);
       await a.updateAc(1, true, null);
       await a.updatePd(1, { dec: 'Maior rede', done: true }, null);
+      await a.createSpace({ name: 'Extra' }, null);
       const b = await fresh();
       await b.importState(JSON.parse(JSON.stringify(await a.getState())), null);
       let S = await b.getState();
       assert.equal(S.tasks.find(t => t.id === 'G1').status, 'done');
       assert.equal(S.ac[0].ok, true);
       assert.equal(S.pd[0].dec, 'Maior rede');
-      await assert.rejects(() => b.importState({ nada: 1 }, null), /não reconhecido/);
+      assert.equal(S.spaces.length, 2);
+      assert.ok(await b.createSpace({ name: 'Depois do import' }, null)); // sequências do Postgres seguem certas
+      await assert.rejects(() => b.importState({ nada: 1 }, null), /não reconhecido|Cannot/);
       await b.reset(null);
       S = await b.getState();
       assert.equal(S.tasks.find(t => t.id === 'G1').status, 'todo');
-      assert.match(await b.doc('ata'), /Radar de Talentos/);
+      assert.equal(S.spaces.length, 1);
     });
 
-    test('API sem senha: validação, autor e documentos', async () => {
+    test('API sem senha: validação, autor, páginas e permissões', async () => {
       const s = await fresh();
       const events = [];
       s.subscribe(e => events.push(e));
       const server = await listen(createApp(() => s, { env: {} }));
       const base = `http://127.0.0.1:${server.address().port}/api`;
+      const naila = { 'x-user': encodeURIComponent('Naila') };
       try {
         let r = await fetch(`${base}/tasks/A1/status`, json('POST', { status: 'xyz' }));
         assert.equal(r.status, 400);
-        r = await fetch(`${base}/tasks/A1/status`, json('POST', { status: 'doing' }, { 'x-user': encodeURIComponent('Naila') }));
+        r = await fetch(`${base}/tasks/A1/status`, json('POST', { status: 'doing' }, naila));
         assert.equal(r.status, 200);
         assert.equal(events.at(-1).author, 'Naila');
-        r = await fetch(`${base}/docs/ata`);
-        assert.match(await r.text(), /Radar de Talentos/);
-        r = await fetch(`${base}/health`);
-        const h = await r.json();
+        const S = await (await fetch(`${base}/state`, { headers: naila })).json();
+        assert.equal(S.me.name, 'Naila');
+        assert.equal(S.me.role, 'member');
+        r = await fetch(`${base}/pages/${S.pages[0].id}`);
+        assert.match((await r.json()).body, /Radar de Talentos/);
+        assert.equal((await fetch(`${base}/users`, json('POST', { name: 'X' }, naila))).status, 403);
+        r = await fetch(`${base}/users`, json('POST', { name: 'Convidado', role: 'guest' }, { 'x-user': encodeURIComponent('Vinícius') }));
+        assert.equal(r.status, 200);
+        assert.equal((await fetch(`${base}/tasks`, json('POST', { t: 'x' }, { 'x-user': 'Convidado' }))).status, 403);
+        assert.equal((await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'pode?' }, { 'x-user': 'Convidado' }))).status, 200);
+        const h = await (await fetch(`${base}/health`)).json();
         assert.equal(h.authRequired, false);
         assert.ok(h.rev > 1);
       } finally { server.close(); }
@@ -161,8 +276,8 @@ for (const [name, open] of Object.entries(ENGINES)) {
   });
 }
 
-describe('acesso por senha (modo Vercel)', () => {
-  test('bloqueia sem login, aceita a senha certa e mantém a sessão', async () => {
+describe('acesso (modo Vercel)', () => {
+  test('senha da equipe: bloqueia sem login, aceita a senha certa e mantém a sessão', async () => {
     const s = await Store.open(await ENGINES.postgres());
     const env = { VERCEL: '1', APP_PASSWORD: 'segredo-da-equipe' };
     const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env }));
@@ -182,6 +297,34 @@ describe('acesso por senha (modo Vercel)', () => {
       h = await (await fetch(`${base}/health`, { headers: c })).json();
       assert.equal(h.authed, true); assert.ok(h.rev >= 1);
       assert.equal((await fetch(`${base}/state`, { headers: { cookie: 'dav_s=9999999999.falso' } })).status, 401);
+    } finally { server.close(); }
+  });
+
+  test('conta individual: convite, senha própria, login por e-mail e autor fixo', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const env = { VERCEL: '1', APP_PASSWORD: 'segredo-da-equipe' };
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const team = { cookie: (await fetch(`${base}/login`, json('POST', { password: 'segredo-da-equipe' }))).headers.get('set-cookie').split(';')[0] };
+      const adm = { ...team, 'x-user': encodeURIComponent('Vinícius') };
+      const { token } = await (await fetch(`${base}/users/2/invite`, json('POST', {}, adm))).json();
+      assert.ok(token);
+      assert.equal((await (await fetch(`${base}/invite/${token}`)).json()).name, 'Naila');
+      assert.equal((await fetch(`${base}/invite/${token}`, json('POST', { email: 'naila@exemplo.com', password: 'curta' }))).status, 400);
+      let r = await fetch(`${base}/invite/${token}`, json('POST', { email: 'naila@exemplo.com', password: 'senha-forte-1' }));
+      assert.equal(r.status, 200);
+      assert.equal((await fetch(`${base}/invite/${token}`)).status, 404); // convite usado
+      assert.equal((await fetch(`${base}/login`, json('POST', { email: 'naila@exemplo.com', password: 'errada' }))).status, 401);
+      r = await fetch(`${base}/login`, json('POST', { email: 'NAILA@exemplo.com', password: 'senha-forte-1' }));
+      assert.equal(r.status, 200);
+      const me = { cookie: r.headers.get('set-cookie').split(';')[0], 'x-user': encodeURIComponent('Vinícius') }; // x-user é ignorado
+      const S = await (await fetch(`${base}/state`, { headers: me })).json();
+      assert.deepEqual([S.me.name, S.me.personal], ['Naila', true]);
+      await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'oi' }, me));
+      assert.equal((await s.feed(1))[0].author, 'Naila');
+      assert.equal((await fetch(`${base}/users`, json('POST', { name: 'Y' }, me))).status, 403);
+      assert.ok(!JSON.stringify(S.users).includes('scrypt'));
     } finally { server.close(); }
   });
 

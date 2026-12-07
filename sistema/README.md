@@ -1,7 +1,14 @@
 # Developer Attack Vinicius — sistema (Node.js + React + SQLite)
 
 Versão completa do painel de atividades do **Radar de Talentos**, com servidor próprio e banco de dados.
-Tudo o que o painel HTML faz, e mais:
+Sistema de trabalho no estilo **ClickUp**, com servidor próprio e banco de dados. Tudo o que o painel HTML faz, e mais:
+
+- **Espaços → pastas → listas**, cada lista com seus próprios status (tipos: não iniciado, a fazer, em andamento, pausa o SLA, concluído). O Radar de Talentos vira o espaço "Radar de Talentos" › pasta "Ajustes da reunião de 04/12" › lista "Atividades".
+- **Visões**: Lista (agrupável por status, responsável, prioridade, tag ou etapa), Quadro, Calendário (arrastar muda o prazo), Tabela (edição direta, ordenação, somas), Visão geral, Cronograma, SLA e Aceite. Filtros e **visões salvas**.
+- **Tarefas completas**: vários responsáveis, tags, campos personalizados (texto, número, dinheiro, data, lista suspensa, caixa, link), subtarefas, checklist, dependências (bloqueia concluir), anexos (até 4 MB), cronômetro e registro de tempo, recorrência.
+- **Caixa de entrada**: avisos de atribuição, mudança de status, comentários e **@menções**.
+- **Docs**: páginas em Markdown por espaço (a ata e a transcrição viraram páginas).
+- **Pessoas e permissões**: administrador, membro e convidado; convite por link para cada pessoa criar a própria senha.
 
 - **Tempo real**: quando alguém muda algo, todos os navegadores abertos atualizam, com aviso de quem mudou (na hora no servidor local; em até 3 s na Vercel).
 - **Pronto para a web**: Vercel + Neon Postgres, com senha de acesso para a equipe.
@@ -61,6 +68,8 @@ Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`
 
 ## API
 
+Rotas novas da versão 2 (além das abaixo): `/api/spaces`, `/api/folders`, `/api/lists`, `/api/tags`, `/api/fields`, `/api/views`, `/api/pages` (POST cria, PATCH edita, DELETE exclui); por tarefa: `PUT /assignees`, `PUT /tags`, `PUT /fields/:fid`, `POST|DELETE /deps`, `POST /attachments`, `POST /timer/start|stop`, `POST /time`; `GET /api/attachments/:id`; `POST /api/notifications/read`; pessoas: `POST|PATCH /api/users`, `POST /api/users/:id/invite`, `GET|POST /api/invite/:token`, `POST /api/me/password`; etapas por lista: `PATCH /api/lists/:lid/stages/:num`, `POST …/start`. Login também aceita `{email, password}`.
+
 | Método | Rota | O que faz |
 |---|---|---|
 | GET | `/api/state` | Estado completo |
@@ -68,7 +77,7 @@ Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`
 | GET | `/api/health` | Revisão atual, modo de tempo real e estado do login (aberta) |
 | POST | `/api/login` · `/api/logout` | `{password}` → cookie de sessão (abertas) |
 | GET | `/api/events` | Tempo real (Server-Sent Events; só no servidor local) |
-| GET | `/api/docs/ata`, `/api/docs/transcricao` | Documentos |
+| GET | `/api/pages/:id` | Página (Doc) com conteúdo |
 | POST | `/api/tasks` | Nova atividade |
 | PATCH / DELETE | `/api/tasks/:id` | Editar / excluir |
 | POST | `/api/tasks/:id/status` | `{status}`: backlog, todo, doing, review, blocked, done |

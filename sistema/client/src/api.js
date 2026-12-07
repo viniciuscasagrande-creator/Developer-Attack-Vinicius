@@ -1,7 +1,8 @@
-// Cliente da API. O nome do usuário vai no cabeçalho X-User para o histórico e o feed.
+// Cliente da API. Com a senha da equipe (ou local), o nome escolhido vai no cabeçalho X-User;
+// com conta individual o servidor já sabe quem é.
 const USER_KEY = 'dav-user';
 export const getUser = () => localStorage.getItem(USER_KEY) || '';
-export const setUser = name => localStorage.setItem(USER_KEY, name.trim());
+export const setUser = name => localStorage.setItem(USER_KEY, (name || '').trim());
 
 async function call(method, path, body) {
   const res = await fetch('/api' + path, {
@@ -18,27 +19,58 @@ async function call(method, path, body) {
   const type = res.headers.get('content-type') || '';
   return type.includes('json') ? res.json() : res.text();
 }
+const e = encodeURIComponent;
 
 export const api = {
   health: () => call('GET', '/health'),
-  login: password => call('POST', '/login', { password }),
+  login: (password, email) => call('POST', '/login', email ? { email, password } : { password }),
   logout: () => call('POST', '/logout'),
   state: () => call('GET', '/state'),
-  feed: (limit = 120) => call('GET', '/feed?limit=' + limit),
-  doc: key => call('GET', '/docs/' + key),
+  feed: (limit = 150) => call('GET', '/feed?limit=' + limit),
+  page: id => call('GET', '/pages/' + id),
+  invite: token => call('GET', '/invite/' + e(token)),
+  acceptInvite: (token, body) => call('POST', '/invite/' + e(token), body),
+
+  createSpace: b => call('POST', '/spaces', b), updateSpace: (id, b) => call('PATCH', '/spaces/' + id, b), deleteSpace: id => call('DELETE', '/spaces/' + id),
+  createFolder: b => call('POST', '/folders', b), updateFolder: (id, b) => call('PATCH', '/folders/' + id, b), deleteFolder: id => call('DELETE', '/folders/' + id),
+  createList: b => call('POST', '/lists', b), updateList: (id, b) => call('PATCH', '/lists/' + id, b), deleteList: id => call('DELETE', '/lists/' + id),
+  createTag: b => call('POST', '/tags', b), updateTag: (id, b) => call('PATCH', '/tags/' + id, b), deleteTag: id => call('DELETE', '/tags/' + id),
+  createField: b => call('POST', '/fields', b), updateField: (id, b) => call('PATCH', '/fields/' + id, b), deleteField: id => call('DELETE', '/fields/' + id),
+  createView: b => call('POST', '/views', b), deleteView: id => call('DELETE', '/views/' + id),
+  createPage: b => call('POST', '/pages', b), updatePage: (id, b) => call('PATCH', '/pages/' + id, b), deletePage: id => call('DELETE', '/pages/' + id),
+
   createTask: body => call('POST', '/tasks', body),
-  updateTask: (id, body) => call('PATCH', '/tasks/' + encodeURIComponent(id), body),
-  deleteTask: id => call('DELETE', '/tasks/' + encodeURIComponent(id)),
-  setStatus: (id, status) => call('POST', `/tasks/${encodeURIComponent(id)}/status`, { status }),
-  addSub: (id, t) => call('POST', `/tasks/${encodeURIComponent(id)}/subtasks`, { t }),
-  toggleSub: (id, sid, ok) => call('PATCH', `/tasks/${encodeURIComponent(id)}/subtasks/${sid}`, { ok }),
-  deleteSub: (id, sid) => call('DELETE', `/tasks/${encodeURIComponent(id)}/subtasks/${sid}`),
-  comment: (id, txt) => call('POST', `/tasks/${encodeURIComponent(id)}/comments`, { txt }),
-  updateEtapa: (id, body) => call('PATCH', '/etapas/' + id, body),
-  startEtapa: id => call('POST', `/etapas/${id}/start`),
+  updateTask: (id, body) => call('PATCH', '/tasks/' + e(id), body),
+  deleteTask: id => call('DELETE', '/tasks/' + e(id)),
+  setStatus: (id, status) => call('POST', `/tasks/${e(id)}/status`, { status }),
+  setAssignees: (id, users) => call('PUT', `/tasks/${e(id)}/assignees`, { users }),
+  setTags: (id, tags) => call('PUT', `/tasks/${e(id)}/tags`, { tags }),
+  setField: (id, fid, value) => call('PUT', `/tasks/${e(id)}/fields/${fid}`, { value }),
+  addDep: (id, dep) => call('POST', `/tasks/${e(id)}/deps`, { depends_on: dep }),
+  removeDep: (id, dep) => call('DELETE', `/tasks/${e(id)}/deps/${e(dep)}`),
+  addAttachment: (id, b) => call('POST', `/tasks/${e(id)}/attachments`, b),
+  deleteAttachment: aid => call('DELETE', '/attachments/' + aid),
+  startTimer: id => call('POST', `/tasks/${e(id)}/timer/start`),
+  stopTimer: id => call('POST', `/tasks/${e(id)}/timer/stop`),
+  addTime: (id, b) => call('POST', `/tasks/${e(id)}/time`, b),
+  deleteTime: tid => call('DELETE', '/time/' + tid),
+  addSub: (id, t) => call('POST', `/tasks/${e(id)}/subtasks`, { t }),
+  toggleSub: (id, sid, ok) => call('PATCH', `/tasks/${e(id)}/subtasks/${sid}`, { ok }),
+  deleteSub: (id, sid) => call('DELETE', `/tasks/${e(id)}/subtasks/${sid}`),
+  comment: (id, txt) => call('POST', `/tasks/${e(id)}/comments`, { txt }),
+
+  updateStage: (lid, num, body) => call('PATCH', `/lists/${lid}/stages/${num}`, body),
+  startStage: (lid, num) => call('POST', `/lists/${lid}/stages/${num}/start`),
   updateAc: (id, ok) => call('PATCH', '/ac/' + id, { ok }),
   updatePd: (id, body) => call('PATCH', '/pd/' + id, body),
   updateCfg: body => call('PUT', '/cfg', body),
+  markRead: ids => call('POST', '/notifications/read', { ids }),
+
+  createUser: b => call('POST', '/users', b),
+  updateUser: (id, b) => call('PATCH', '/users/' + id, b),
+  inviteLink: id => call('POST', `/users/${id}/invite`),
+  changePassword: b => call('POST', '/me/password', b),
+
   undo: () => call('POST', '/undo'),
   importState: S => call('POST', '/import', S),
   reset: () => call('POST', '/reset'),
@@ -48,7 +80,7 @@ export const api = {
 export function listen({ onChange, onStatus }) {
   const es = new EventSource('/api/events');
   es.addEventListener('hello', () => onStatus('live'));
-  es.addEventListener('change', e => onChange(JSON.parse(e.data)));
+  es.addEventListener('change', ev => onChange(JSON.parse(ev.data)));
   es.onerror = () => onStatus('reconnecting');
   return () => es.close();
 }

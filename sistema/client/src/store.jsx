@@ -26,7 +26,7 @@ export function AppProvider({ children }) {
       const [s, f] = await Promise.all([api.state(), api.feed()]);
       // Avisa sobre mudanças de outras pessoas desde a última carga.
       if (lastRev.current) {
-        const me = getUser();
+        const me = s.me?.name || getUser();
         const fresh = f.filter(e => e.id + 1 > lastRev.current && e.author && e.author !== me);
         if (fresh.length) notify(`${fresh[0].author}: ${fresh[0].txt}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, { remote: true });
       }
@@ -64,8 +64,8 @@ export function AppProvider({ children }) {
     return () => { off(); clearInterval(tick); };
   }, [phase, health, reload]);
 
-  const login = useCallback(async password => { await api.login(password); await boot(); }, [boot]);
-  const logout = useCallback(async () => { await api.logout().catch(() => {}); setS(null); setPhase('login'); }, []);
+  const login = useCallback(async (password, email) => { await api.login(password, email); await boot(); }, [boot]);
+  const logout = useCallback(async () => { await api.logout().catch(() => {}); setS(null); lastRev.current = 0; setPhase('login'); }, []);
 
   /** Executa uma ação na API e mostra a mensagem com "Desfazer". */
   const act = useCallback(async (fn, msg, { undoable = true, rethrow = false } = {}) => {
