@@ -325,6 +325,20 @@ describe('acesso (modo Vercel)', () => {
       assert.equal((await s.feed(1))[0].author, 'Naila');
       assert.equal((await fetch(`${base}/users`, json('POST', { name: 'Y' }, me))).status, 403);
       assert.ok(!JSON.stringify(S.users).includes('scrypt'));
+      // Com conta própria, a senha da equipe não pode mais agir como ela.
+      assert.equal((await fetch(`${base}/state`, { headers: { ...team, 'x-user': 'Naila' } })).status, 403);
+      // Somente visualização: vê, mas não edita nem comenta.
+      assert.equal((await fetch(`${base}/users/2`, json('PATCH', { role: 'viewer', inviteOnly: true }, adm))).status, 200);
+      const S2 = await (await fetch(`${base}/state`, { headers: me })).json();
+      assert.deepEqual([S2.me.role, S2.users.find(u => u.id === 2).inviteOnly], ['viewer', true]);
+      assert.equal((await fetch(`${base}/tasks/A1/comments`, json('POST', { txt: 'x' }, me))).status, 403);
+      assert.equal((await fetch(`${base}/tasks/A1/status`, json('POST', { status: 'done' }, me))).status, 403);
+      assert.equal((await fetch(`${base}/notifications/read`, json('POST', { ids: 'all' }, me))).status, 200);
+      // Só por convite, mesmo sem conta criada ainda.
+      await fetch(`${base}/users`, json('POST', { name: 'Zé' }, adm));
+      const ze = (await (await fetch(`${base}/state`, { headers: adm })).json()).users.find(u => u.name === 'Zé');
+      await fetch(`${base}/users/${ze.id}`, json('PATCH', { inviteOnly: true }, adm));
+      assert.equal((await fetch(`${base}/state`, { headers: { ...team, 'x-user': encodeURIComponent('Zé') } })).status, 403);
     } finally { server.close(); }
   });
 

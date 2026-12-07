@@ -28,7 +28,8 @@ export default function TaskModal({ id, close, open, confirm }) {
   if (!t) return null;
   const list = listOfTask(S, t);
   const me = S.me;
-  const guest = me?.role === 'guest';
+  const guest = ['guest', 'viewer'].includes(me?.role);
+  const viewer = me?.role === 'viewer';
   const upd = (body, msg) => act(() => api.updateTask(t.id, body), msg);
   const statuses = statusesOfTask(S, t);
   const done = isDoneT(S, t);
@@ -163,7 +164,7 @@ export default function TaskModal({ id, close, open, confirm }) {
               <button className={tab === 'cmt' ? 'on' : ''} onClick={() => setTab('cmt')}>Comentários <span className="faint">{t.log.filter(l => l.txt.startsWith('Comentário:')).length}</span></button>
             </div>
             <ActivityFeed t={t} only={tab === 'cmt'} />
-            <Composer t={t} />
+            {!viewer && <Composer t={t} />}
           </aside>
         </div>
       </div>

@@ -6,7 +6,7 @@ import I from '../icons.jsx';
 import { Avatar } from '../ui.jsx';
 import { isDoneT } from '../model.js';
 
-const ROLES = { admin: 'Administrador', member: 'Membro', guest: 'Convidado' };
+const ROLES = { admin: 'Administrador', member: 'Membro', guest: 'Convidado', viewer: 'Somente visualização' };
 
 export default function People({ isAdmin, confirm }) {
   const { S, act, notify } = useApp();
@@ -25,11 +25,11 @@ export default function People({ isAdmin, confirm }) {
   return (
     <div className="content">
       <div className="pad page-w dash">
-        <div className="grid3">
+        <div className="grid3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
           {Object.entries(ROLES).map(([k, n]) => (
             <div key={k} className="card">
               <div className="card-h"><h3>{n}</h3><span className="r chip">{S.users.filter(u => u.role === k && u.active).length}</span></div>
-              <p className="note" style={{ margin: 0 }}>{{ admin: 'Tudo, inclusive pessoas, SLA, importação e exclusão de espaços e listas.', member: 'Cria e edita espaços, listas, tarefas e docs.', guest: 'Vê tudo e comenta. Não altera tarefas.' }[k]}</p>
+              <p className="note" style={{ margin: 0 }}>{{ admin: 'Tudo, inclusive pessoas, SLA, importação e exclusão de espaços e listas.', viewer: 'Só vê: não edita, não comenta. Entra pela própria conta.', member: 'Cria e edita espaços, listas, tarefas e docs.', guest: 'Vê tudo e comenta. Não altera tarefas.' }[k]}</p>
             </div>
           ))}
         </div>
@@ -50,7 +50,7 @@ export default function People({ isAdmin, confirm }) {
               return (
                 <div key={u.id} className="person" style={u.active ? {} : { opacity: .55 }}>
                   <Avatar u={u} size="lg" />
-                  <div className="nm"><b>{u.name}{S.me?.id === u.id && <span className="chip acc" style={{ marginLeft: 8 }}>você</span>}</b><small>{u.email || 'sem e-mail'} · {u.hasLogin ? 'conta própria ativa' : 'sem conta própria'}</small></div>
+                  <div className="nm"><b>{u.name}{S.me?.id === u.id && <span className="chip acc" style={{ marginLeft: 8 }}>você</span>}</b><small>{u.email || 'sem e-mail'} · {u.hasLogin ? 'conta própria ativa' : 'sem conta própria'}{u.inviteOnly ? ' · só por convite' : ''}</small></div>
                   <span className="c-opt note">{open} tarefa{open !== 1 ? 's' : ''} aberta{open !== 1 ? 's' : ''}</span>
                   <span className="c-opt">
                     {isAdmin ? (
@@ -61,6 +61,8 @@ export default function People({ isAdmin, confirm }) {
                   </span>
                   {isAdmin ? (
                     <span className="row-gap" style={{ justifyContent: 'flex-end' }}>
+                      <button className={'btn sm ' + (u.inviteOnly ? 'pri' : '')} title="Só por convite: não aparece na escolha da senha da equipe" disabled={S.me?.id === u.id}
+                        onClick={() => act(() => api.updateUser(u.id, { inviteOnly: !u.inviteOnly }), u.name + (u.inviteOnly ? ': pode entrar pela senha da equipe' : ': só por convite'), { undoable: false })}><I n="lock" size={13} />Só convite</button>
                       <button className="btn sm" onClick={() => invite(u)} disabled={!u.active}><I n="link" size={13} />{u.hasLogin ? 'Novo link de senha' : 'Convidar'}</button>
                       <button className="ibtn" title={u.active ? 'Desativar' : 'Reativar'} onClick={() => (u.active
                         ? confirm({ title: `Desativar ${u.name}?`, body: 'A pessoa deixa de entrar e some das listas de seleção. O histórico fica.', danger: 'Desativar', run: () => act(() => api.updateUser(u.id, { active: false }), u.name + ' desativado', { undoable: false }) })

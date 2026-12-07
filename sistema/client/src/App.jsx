@@ -66,7 +66,7 @@ export default function App() {
       const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); return; }
       if (e.key === 'Escape') { if (palette) setPalette(false); else if (modal) setModal(null); else if (openId) setOpenId(null); return; }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey || !S || me?.role === 'guest') return;
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || !S || ['guest', 'viewer'].includes(me?.role)) return;
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newTask(); }
       else if (e.key === '/') { const s = document.querySelector('[data-search]'); if (s) { e.preventDefault(); s.focus(); } }
     };
@@ -106,7 +106,7 @@ export default function App() {
 
   const unread = (S.notifications || []).filter(n => !n.read).length;
   const isAdmin = me?.role === 'admin';
-  const guest = me?.role === 'guest';
+  const guest = ['guest', 'viewer'].includes(me?.role);
   const toggle = k => setExpanded(x => ({ ...x, [k]: !(x[k] ?? true) }));
   const isOpen = k => expanded[k] ?? true;
   const running = S.tasks.find(t => t.time.some(e => !e.end && e.user_id === me?.id));
@@ -313,7 +313,7 @@ function MeMenu({ me, personal, health, logout, switchUser, setModal }) {
         <Pop anchor={a} onClose={() => setA(null)} width={260}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 8px 10px' }}>
             <Avatar u={u} size="lg" />
-            <div><b style={{ display: 'block' }}>{u.name}</b><span className="note">{{ admin: 'Administrador', member: 'Membro', guest: 'Convidado' }[me?.role] || 'Membro'} · {personal ? 'conta própria' : 'acesso da equipe'}</span></div>
+            <div><b style={{ display: 'block' }}>{u.name}</b><span className="note">{{ admin: 'Administrador', member: 'Membro', guest: 'Convidado', viewer: 'Somente visualização' }[me?.role] || 'Membro'} · {personal ? 'conta própria' : 'acesso da equipe'}</span></div>
           </div>
           <hr />
           {!personal && <button className="opt" onClick={() => { setA(null); switchUser(); }}><I n="user" />Trocar de pessoa</button>}

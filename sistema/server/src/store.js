@@ -8,6 +8,7 @@ import { migrate, upgradeState, userColor } from './schema.js';
 
 const n = v => (v === undefined ? null : v);
 const MAX_SNAPSHOTS = 40;
+const ROLES = ['admin', 'member', 'guest', 'viewer'];
 const MAX_FILE = 4 * 1024 * 1024;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -60,7 +61,7 @@ export class Store {
       q.all('SELECT * FROM ac ORDER BY id'),
       q.all('SELECT * FROM pd ORDER BY id'),
       q.all('SELECT id, space_id, title, updated_at, updated_by, pos FROM pages ORDER BY pos, id'),
-      q.all('SELECT id, name, email, role, color, active, pass_hash FROM users ORDER BY id'),
+      q.all('SELECT id, name, email, role, color, active, pass_hash, invite_only FROM users ORDER BY id'),
       this.cfg(q),
       this.meta(q),
     ]);
@@ -68,7 +69,7 @@ export class Store {
     const gS = group(subs), gL = group(logs), gA = group(asg), gT = group(ttags), gF = group(fvals), gD = group(deps), gTi = group(times), gAt = group(atts);
     const out = {
       v: 2, ...meta,
-      users: users.map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, color: u.color, active: !!u.active, hasLogin: !!u.pass_hash })),
+      users: users.map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, color: u.color, active: !!u.active, hasLogin: !!u.pass_hash, inviteOnly: !!u.invite_only })),
       spaces: spaces.map(s => ({ id: s.id, name: s.name, color: s.color, pos: s.pos })),
       folders: folders.map(f => ({ id: f.id, space_id: f.space_id, name: f.name, pos: f.pos })),
       lists: lists.map(l => ({ id: l.id, space_id: l.space_id, folder_id: l.folder_id, name: l.name, pos: l.pos, statuses: JSON.parse(l.statuses), kind: l.kind, settings: JSON.parse(l.settings || '{}') })),
@@ -817,7 +818,7 @@ export class Store {
     if (await this.db.get('SELECT id FROM users WHERE name = ?', [name])) throw bad('Já existe alguém com esse nome.');
     const email = str(body.email, 120).toLowerCase() || null;
     if (email && (await this.db.get('SELECT id FROM users WHERE email = ?', [email]))) throw bad('Esse e-mail já está em uso.');
-    const role = ['admin', 'member', 'guest'].includes(body.role) ? body.role : 'member';
+    const role = ROLES.includes(body.role) ? body.role : 'member';
     const count = (await this.db.get('SELECT COUNT(*) AS c FROM users')).c;
     let id;
     await this.mutate(`Pessoa adicionada: ${name}`, author, async q => {
@@ -827,7 +828,7 @@ export class Store {
   }
   async updateUser(id, body, author) {
     const u = await this.db.get('SELECT * FROM users WHERE id = ?', [id]); if (!u) throw notFound('Pessoa não encontrada.');
-    const next = { name: u.name, email: u.email, role: u.role, active: u.active };
+    const next = { name: u.name, email: u.email, role: u.role, active: u.active, invite_only: u.invite_only || 0 };
     if (body.name !== undefined && str(body.name, 60)) {
       const nm = str(body.name, 60);
       if (nm !== u.name && (await this.db.get('SELECT id FROM users WHERE name = ?', [nm]))) throw bad('Já existe alguém com esse nome.');
@@ -838,14 +839,15 @@ export class Store {
       if (em && em !== u.email && (await this.db.get('SELECT id FROM users WHERE email = ?', [em]))) throw bad('Esse e-mail já está em uso.');
       next.email = em;
     }
-    if (body.role !== undefined && ['admin', 'member', 'guest'].includes(body.role)) next.role = body.role;
+    if (body.role !== undefined && ROLES.includes(body.role)) next.role = body.role;
+    if (body.inviteOnly !== undefined) next.invite_only = body.inviteOnly ? 1 : 0;
     if (body.active !== undefined) next.active = body.active ? 1 : 0;
     if (u.role === 'admin' && (next.role !== 'admin' || !next.active)) {
       const admins = (await this.db.get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND active = 1")).c;
       if (admins <= 1) throw bad('Precisa existir pelo menos um administrador ativo.');
     }
     await this.mutate(`Pessoa atualizada: ${next.name}`, author, async q => {
-      await q.run('UPDATE users SET name = ?, email = ?, role = ?, active = ? WHERE id = ?', [next.name, next.email, next.role, next.active, id]);
+      await q.run('UPDATE users SET name = ?, email = ?, role = ?, active = ?, invite_only = ? WHERE id = ?', [next.name, next.email, next.role, next.active, next.invite_only, id]);
       if (next.name !== u.name) await q.run('UPDATE logs SET author = ? WHERE author = ?', [next.name, u.name]);
     }, { kind: 'people', snapshot: false });
   }

@@ -34,18 +34,22 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     const raw = req.get('x-user');
     let name = null;
     try { name = raw ? decodeURIComponent(raw).trim().slice(0, 60) || null : null; } catch { name = null; }
-    const u = name ? await store.db.get('SELECT id, name, role, active FROM users WHERE name = ?', [name]) : null;
+    const u = name ? await store.db.get('SELECT id, name, role, active, invite_only, pass_hash FROM users WHERE name = ?', [name]) : null;
+    // Quem entra só por convite (ou já tem conta própria) não pode ser usado com a senha da equipe.
+    if (u && auth.required && (u.invite_only || u.pass_hash)) throw new HttpError(403, `${u.name} entra só com a própria conta (link de convite).`);
+    if (u && !u.active) throw new HttpError(403, `${u.name} está desativado.`);
+    if (u) { delete u.pass_hash; delete u.invite_only; }
     return u ? { ...u, personal: false } : { id: null, name, role: 'member', personal: false };
   };
   // Encaminha erros de handlers assíncronos para o tratador de erros. need: 'member' | 'admin'.
-  const RANK = { guest: 0, member: 1, admin: 2 };
+  const RANK = { viewer: -1, guest: 0, member: 1, admin: 2 };
   const h = (fn, need = null) => async (req, res, next) => {
     try {
       const store = await getStore();
       req.actor = await actor(req, store);
       if (!req.actor) return res.status(401).json({ error: 'login' });
       if (need && RANK[req.actor.role] < RANK[need]) {
-        throw new HttpError(403, need === 'admin' ? 'Só administradores podem fazer isso.' : 'Convidados só podem ver e comentar.');
+        throw new HttpError(403, req.actor.role === 'viewer' ? 'Seu acesso é somente para visualização.' : need === 'admin' ? 'Só administradores podem fazer isso.' : 'Convidados só podem ver e comentar.');
       }
       await fn(req, res, store);
     } catch (e) { next(e); }
@@ -171,7 +175,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.post('/tasks/:id/subtasks', h(async (req, res, store) => { await store.addSub(req.params.id, req.body?.t, who(req)); await ok(res, store); }, M));
   api.patch('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.toggleSub(req.params.id, +req.params.sid, !!req.body?.ok, who(req)); await ok(res, store); }, M));
   api.delete('/tasks/:id/subtasks/:sid', h(async (req, res, store) => { await store.deleteSub(req.params.id, +req.params.sid, who(req)); await ok(res, store); }, M));
-  api.post('/tasks/:id/comments', h(async (req, res, store) => { await store.comment(req.params.id, req.body?.txt, who(req)); await ok(res, store); }));
+  api.post('/tasks/:id/comments', h(async (req, res, store) => { await store.comment(req.params.id, req.body?.txt, who(req)); await ok(res, store); }, 'guest'));
 
   // etapas, aceite, pendências, SLA
   api.patch('/lists/:lid/stages/:num', h(async (req, res, store) => { await store.updateEtapa(+req.params.num, req.body || {}, who(req), +req.params.lid); await ok(res, store); }, M));

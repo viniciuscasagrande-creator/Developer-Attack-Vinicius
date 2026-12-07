@@ -102,9 +102,9 @@ export function UserGate({ onDone }) {
         <div className="inner">
           <div><h2>Quem é você?</h2><p className="muted" style={{ margin: '6px 0 0' }}>Seu nome aparece no histórico, nos comentários e nas notificações.</p></div>
           <div className="who-grid">
-            {S.users.filter(u => u.active).map(u => (
+            {S.users.filter(u => u.active && !u.inviteOnly && !u.hasLogin).map(u => (
               <button key={u.id} className="who-card" onClick={() => onDone(u.name)}>
-                <Avatar u={u} size="xl" />{u.name}<small>{{ admin: 'Administrador', member: 'Membro', guest: 'Convidado' }[u.role]}</small>
+                <Avatar u={u} size="xl" />{u.name}<small>{{ admin: 'Administrador', member: 'Membro', guest: 'Convidado', viewer: 'Somente visualização' }[u.role]}</small>
               </button>
             ))}
           </div>
