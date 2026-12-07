@@ -1,0 +1,5 @@
+node_modules/
+sistema/client/dist/
+sistema/server/data/
+*.log
+.claude/settings.local.json

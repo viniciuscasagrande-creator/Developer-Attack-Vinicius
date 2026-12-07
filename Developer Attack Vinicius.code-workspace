@@ -1,0 +1,138 @@
+{
+  "folders": [
+    {
+      "name": "Developer Attack Vinicius",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "files.encoding": "utf8",
+    "files.eol": "\n",
+    "editor.tabSize": 2,
+    "editor.wordWrap": "on",
+    "editor.formatOnSave": false,
+    "html.format.wrapLineLength": 0,
+    "files.exclude": {
+      "**/.claude": true,
+      "**/node_modules": true
+    },
+    "liveServer.settings.port": 5517,
+    "liveServer.settings.root": "/",
+    "workbench.startupEditor": "readme"
+  },
+  "extensions": {
+    "recommendations": [
+      "ritwickdey.LiveServer",
+      "esbenp.prettier-vscode"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Abrir painel (servidor local)",
+        "type": "shell",
+        "command": "python -u -m http.server 5517",
+        "isBackground": true,
+        "problemMatcher": {
+          "owner": "painel",
+          "pattern": {
+            "regexp": "^__nunca__$"
+          },
+          "background": {
+            "activeBegins": true,
+            "beginsPattern": "^Serving HTTP",
+            "endsPattern": "^Serving HTTP"
+          }
+        },
+        "presentation": {
+          "reveal": "always",
+          "panel": "dedicated"
+        },
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        }
+      },
+      {
+        "label": "Abrir painel no navegador",
+        "type": "shell",
+        "windows": {
+          "command": "Start-Process http://localhost:5517/index.html"
+        },
+        "osx": {
+          "command": "open http://localhost:5517/index.html"
+        },
+        "linux": {
+          "command": "xdg-open http://localhost:5517/index.html"
+        },
+        "dependsOn": "Abrir painel (servidor local)",
+        "problemMatcher": []
+      },
+      {
+        "label": "Abrir painel publicado (claude.ai)",
+        "type": "shell",
+        "windows": {
+          "command": "Start-Process https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc"
+        },
+        "osx": {
+          "command": "open https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc"
+        },
+        "linux": {
+          "command": "xdg-open https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "Sistema: instalar dependências",
+        "type": "shell",
+        "command": "npm install",
+        "options": {
+          "cwd": "${workspaceFolder}/sistema"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "Sistema: desenvolvimento (React + API)",
+        "type": "shell",
+        "command": "npm run dev",
+        "options": {
+          "cwd": "${workspaceFolder}/sistema"
+        },
+        "isBackground": true,
+        "problemMatcher": [],
+        "presentation": {
+          "reveal": "always",
+          "panel": "dedicated"
+        }
+      },
+      {
+        "label": "Sistema: compilar e iniciar (produção)",
+        "type": "shell",
+        "command": "npm run build && npm start",
+        "windows": {
+          "command": "npm run build; if ($?) { npm start }"
+        },
+        "options": {
+          "cwd": "${workspaceFolder}/sistema"
+        },
+        "isBackground": true,
+        "problemMatcher": [],
+        "presentation": {
+          "reveal": "always",
+          "panel": "dedicated"
+        }
+      },
+      {
+        "label": "Sistema: testes",
+        "type": "shell",
+        "command": "npm test",
+        "options": {
+          "cwd": "${workspaceFolder}/sistema"
+        },
+        "group": "test",
+        "problemMatcher": []
+      }
+    ]
+  }
+}

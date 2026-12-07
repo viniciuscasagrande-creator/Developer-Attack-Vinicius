@@ -1,0 +1,88 @@
+# CLAUDE.md — Developer Attack Vinicius
+
+Painel de acompanhamento (estilo ClickUp) dos ajustes do **Radar de Talentos** combinados na reunião de 04/12/2026 entre a **Naila** (validação e produto) e o **Vinícius** (desenvolvimento). Responda em português.
+
+Este repositório é o **painel de acompanhamento**, não o código do Radar de Talentos. Ver [README.md](README.md) para abrir e rodar.
+
+## Arquivos
+
+- `index.html` — o painel inteiro (HTML + CSS + JS num arquivo só, sem build, sem dependências).
+- `README.md` — guia de uso e de onde editar.
+- `Developer Attack Vinicius.code-workspace` — tarefas do VS Code (`Ctrl+Shift+B` sobe `python -m http.server 5517`).
+- `.claude/launch.json` — mesma configuração de servidor local (porta 5517).
+- `sistema/` — versão Node.js + React + SQLite (ver seção abaixo).
+
+## Sistema Node.js + React (`sistema/`)
+
+Reimplementação do painel com servidor próprio. Detalhes em [sistema/README.md](sistema/README.md).
+
+- Stack: Express 5 + `node:sqlite` (Node ≥ 22.13, sem dependência nativa) · React 19 + Vite 7 · JavaScript (sem TypeScript).
+- Regras de negócio (status, prioridade, horas úteis, SLA, transição de status) ficam **só** em `sistema/shared/domain.js`, usado pelo servidor e pelo React (alias `@shared`). Não duplicar essa lógica.
+- Toda escrita passa por `Store.mutate()` em `server/src/store.js`: snapshot para desfazer → transação → evento no feed → transmissão em tempo real (SSE em `/api/events`).
+- Comandos (em `sistema/`): `npm run dev` (Vite 5173 + API 5518), `npm run build && npm start` (produção, porta 5518), `npm test`.
+- Dados iniciais em `server/seed/`, gerados do `index.html` por `npm run seed:extract`. O banco fica em `server/data/painel.db` (fora do git).
+- Depois de mudar o servidor, rodar `npm test`; depois de mudar o React, rodar `npm run build`.
+
+## Versão publicada
+
+- Link (privado, artifact do claude.ai): https://claude.ai/artifact/ThAoJTrxsK3X6gG8a9dMrc
+- Slug do artifact: `d82964f5-a677-43e5-b234-985c6d3bac0d`
+- Depois de alterar o `index.html`, **republicar no mesmo artifact** (ferramentas `claude-artifacts`: ler a versão atual com `get_artifact` e usar como `base_version`). Não criar um artifact novo.
+- Compartilhar com a Naila é feito pelo usuário na página do link; as ferramentas não mudam permissões.
+
+## Onde editar no `index.html`
+
+- **Atividades iniciais**: `seed()`, lista `T`. Cada item: `[ID, tela, tipo ITIL, prioridade, etapa, título, descrição, tempo na reunião]`.
+  - Prioridade: `C` crítica, `A` alta, `M` média, `B` baixa → mapeada para impacto/urgência por `PL={C:[1,1],A:[1,2],M:[2,2],B:[3,3]}`.
+  - Etapa: número 0–6; `7` = "Depois" (fora do escopo, não conta no progresso).
+- **Etapas e datas**: lista `E` dentro de `seed()`.
+- **SLA e horário comercial**: `cfg` no fim de `seed()`.
+- **Relatório e transcrição**: `<script type="text/plain" id="rep-src">` e `id="tr-src"` (a transcrição está embutida; não há arquivo `.txt` separado na pasta).
+- **Status**: constante `STATUS`.
+- Mudar `seed()` **não altera** o painel já salvo. No painel: Backup e importação → "Restaurar conteúdo original da ata" (apaga o andamento; fazer backup antes).
+
+## Salvamento
+
+- Publicado: nuvem via `window.claude.use('db')`, documento `board/state`, e também `localStorage`.
+- Local (localhost): só `localStorage`, chave `radar-atividades-v1` (+ `-ui` para preferências de tela).
+- Para migrar dados entre as duas versões: Backup e importação (JSON).
+
+## SLA (ITIL)
+
+- Prioridade pela matriz impacto × urgência (1 alto … 3 baixo): soma ≤2 → P1, 3 → P2, 4 → P3, ≥5 → P4.
+- Prazos padrão em **horas úteis** (resposta / resolução): P1 1h/8h · P2 4h/16h · P3 8h/24h · P4 16h/40h.
+- Horário comercial: 09:00–18:00, dias úteis.
+- Tipos: Incidente, Problema, Requisição de mudança, Requisição de serviço.
+- Relógio **pausa** em "Aguardando validação" e "Bloqueado". Antes do início planejado da etapa mostra "Inicia dd/mm 09:00"; se a atividade for colocada em andamento antes, conta na hora.
+- Status: Backlog → A fazer → Em andamento → Aguardando validação → Bloqueado → Concluído.
+
+## Cronograma (validação da Naila ao fim de cada etapa)
+
+| Etapa | Itens | Entrega |
+|---|---|---|
+| 0. Alinhamento de critérios | G1, F3, F4 | seg 07/12 (sessão Naila + Vinícius) |
+| 1. Filtro de faixa | F1, F2 | ter 08/12 |
+| 2. Tela Descobrir Talentos enxuta | A1, A2, A3, A5, A6 | qua 09/12 |
+| 3. Ficha 360° em tela própria | A4, M1, M2, M5 | qui 10/12 |
+| 4. Coletados → Confirmados → Monitorados | B1, B2, C2, C4, M3 | seg 14/12 |
+| 5. Limpeza da tela de Coletas | C1, C3, C5, M4 | ter 15/12 |
+| 6. Rodada final | A7, Q1 | qua 16/12 (aprovação) |
+| Depois | S1, X1 Ranking e Crescimento, X2 Mapa de Oportunidades, X3 resumo/IA | a definir |
+
+Forma de trabalho: entregar por etapa, avisar "Naila, pode olhar", só começar a próxima depois da validação.
+
+## Regras de negócio do Radar (resumo da reunião)
+
+- **Descobrir Talentos**: só filtros (em cima) e lista de artistas (embaixo). A Ficha 360° sai da tela e abre **em outra tela** ao clicar no artista. Seletor 5 / 50 / Todos visível; resumo da pesquisa em destaque.
+- **Faixa de seguidores**: remover "+100 mil"; "Personalizado" = todos (sem botão "Todos"). Critério de enquadramento (maior rede, soma ou rede-padrão por categoria) **em aberto**, decidido na etapa 0.
+- **Fluxo**: Coletados (toda a base, 2.776) → Perfis confirmados (coletados que atendem a faixa + categoria + período; sem filtro, igual aos coletados) → Monitorados (só os marcados manualmente com "Monitorar" após análise humana).
+- Cards do topo reagem à categoria e à faixa. Resumo como no Radar antigo: nos dados carregados / atendem aos filtros / selecionados / fora dos filtros **com o motivo**.
+- Monitorados: todos com selo amarelo "Monitorado"; botão Ficha 360° funcionando; eliminar a tela intermediária "Ficha 360°".
+- Coletas: listar todas as 2.776, uma linha por item; remover "128/397 indicadores", "Via API oficial direta", "Última janela sincronizada" e o bloco de artista específico (Alex Atala).
+
+## Pontos em aberto
+
+1. Critério da faixa de seguidores (F3).
+2. O que exatamente sai "antes do Todos" (F2).
+3. Significado do termo "geia" em Monitorados (M4).
+4. Formato do acompanhamento online — atendido por este painel, falta a Naila confirmar.
