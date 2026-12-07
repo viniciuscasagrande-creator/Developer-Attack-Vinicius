@@ -7,7 +7,7 @@ import { Avatar } from './ui.jsx';
 function Art() {
   return (
     <div className="gate-art">
-      <div className="mark">DA</div>
+      <div className="brand"><div className="mark">DA</div><div><b>Developer Attack</b><small>Acompanhamento do Radar de Talentos</small></div></div>
       <div className="mock" aria-hidden="true">
         {['#7b68ee', '#2f6bf0', '#d18a00', '#12915a', '#d92d4a'].map((c, i) => (
           <div key={c}><i style={{ background: c }} /><b style={{ width: 90 + (i * 37) % 120 }} /></div>
@@ -81,7 +81,7 @@ export function InviteGate({ token }) {
           <div className="inner"><h2>Convite</h2>{err ? <p className="err">{err}</p> : <p className="muted">Verificando o convite…</p>}<a href="/">Ir para a entrada</a></div>
         ) : (
           <form onSubmit={submit}>
-            <div><h2>Olá, {info.name}!</h2><p className="muted" style={{ margin: '6px 0 0' }}>Crie sua senha para entrar com a sua própria conta.</p></div>
+            <div><h2>Olá, {info.name}!</h2><p className="muted" style={{ margin: '6px 0 0' }}>Crie sua senha para entrar no <b>Developer Attack</b>, o acompanhamento do Radar de Talentos.</p></div>
             <label className="fld"><span>E-mail</span><input className="inp" type="email" required value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" /></label>
             <label className="fld"><span>Nova senha (mín. 8 caracteres)</span><input className="inp" type="password" required minLength={8} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" autoFocus /></label>
             {err && <p className="err">{err}</p>}

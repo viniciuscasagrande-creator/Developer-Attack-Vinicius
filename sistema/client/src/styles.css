@@ -699,3 +699,8 @@ button.prow:hover .lab { color: var(--accent-ink); }
 .cal-h h2 { text-transform: none; }
 .tbl .cell-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: var(--r-sm); }
 .tbl .cell-btn:hover { background: var(--sunken); }
+
+/* Nome do sistema na tela de entrada */
+.gate-art .brand { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+.gate-art .brand b { display: block; font: 800 22px/1.1 var(--display); letter-spacing: -.01em; }
+.gate-art .brand small { display: block; font-size: 13px; opacity: .8; margin-top: 3px; }
