@@ -437,6 +437,47 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('integração DevCentral: alerta vira tarefa, sem duplicar, e acompanha a recuperação', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: { DEVCENTRAL_TOKEN: 'chave-secreta-123' } }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const send = (alert, token = 'chave-secreta-123') => fetch(`${base}/integrations/devcentral`, json('POST', { alert }, { authorization: 'Bearer ' + token }));
+    try {
+      const alert = { id: 'al-1', project_name: 'radar-api', title: 'Deploy com erro na produção', evidence: 'HTTP 500 em /api', severity: 'critical', state: 'active', url: 'https://devcentral.example/telemetria' };
+      assert.equal((await send(alert, 'errada-errada-errad')).status, 401);
+      let r = await (await send(alert)).json();
+      assert.equal(r.action, 'created');
+      const tid = r.task;
+      r = await (await send(alert)).json(); // repetido: não duplica
+      assert.equal(r.task, tid);
+      const adm = { 'x-user': encodeURIComponent('Vinícius') };
+      let S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      const sp = S.spaces.find(x => x.name === 'DevCentral · Operações');
+      assert.ok(sp);
+      const t = S.tasks.find(x => x.id === tid);
+      assert.equal(t.t, '[radar-api] Deploy com erro na produção');
+      assert.equal(t.tipo, 'Incidente');
+      assert.equal(`${t.imp}${t.urg}`, '11'); // P1
+      assert.equal(S.tasks.filter(x => x.list_id === t.list_id).length, 1);
+      assert.match(S.notifications[0].txt, /DevCentral · radar-api/);
+      // convidada não vê o espaço de operações
+      await fetch(`${base}/users/2`, json('PATCH', { role: 'viewer' }, adm));
+      const SN = await (await fetch(`${base}/state`, { headers: { 'x-user': 'Naila' } })).json();
+      assert.ok(!SN.spaces.some(x => x.id === sp.id));
+      // recuperado → validar; volta a ocorrer → reabre
+      r = await (await send({ ...alert, state: 'recovered' })).json();
+      assert.equal(r.action, 'recovered');
+      S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(S.tasks.find(x => x.id === tid).status, 'review');
+      r = await (await send(alert)).json();
+      assert.equal(r.action, 'reopened');
+      S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(S.tasks.find(x => x.id === tid).status, 'todo');
+      // recuperação de alerta desconhecido é ignorada
+      assert.equal((await (await send({ id: 'outro', state: 'recovered', title: 'x' })).json()).action, 'ignored');
+    } finally { server.close(); }
+  });
+
   test('na Vercel sem APP_PASSWORD o sistema não abre', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const server = await listen(createApp(() => s, { realtime: 'poll', env: { VERCEL: '1' } }));

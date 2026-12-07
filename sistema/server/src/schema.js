@@ -3,7 +3,7 @@
 import { readSeed } from './db.js';
 import { RADAR_STATUSES, TCOL } from '../../shared/domain.js';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 const T = dialect => {
   const ID = dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -44,6 +44,7 @@ const T = dialect => {
       user_name TEXT, at BIGINT)`,
     `CREATE TABLE IF NOT EXISTS requests (id ${ID}, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', list_id BIGINT, requester_id BIGINT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending', reply TEXT, task_id TEXT, created_at BIGINT NOT NULL, decided_at BIGINT, decided_by TEXT)`,
+    `CREATE TABLE IF NOT EXISTS external_links (source TEXT NOT NULL, external_id TEXT NOT NULL, task_id TEXT NOT NULL, created_at BIGINT, PRIMARY KEY (source, external_id))`,
     `CREATE TABLE IF NOT EXISTS space_members (space_id BIGINT NOT NULL, user_id BIGINT NOT NULL, PRIMARY KEY (space_id, user_id))`,
     `CREATE TABLE IF NOT EXISTS notifications (id ${ID}, user_id BIGINT NOT NULL, at BIGINT NOT NULL, kind TEXT, task_id TEXT, txt TEXT NOT NULL,
       actor TEXT, read INTEGER NOT NULL DEFAULT 0)`,
@@ -126,7 +127,9 @@ export async function migrate(db, store) {
     // v3 → v4: solicitações de tarefa (quem só visualiza pede; o administrador aceita ou recusa).
     // v4 → v5: notificações também por e-mail (users.notify_email).
     // v5 → v6: convidados só veem os projetos (espaços) liberados (space_members).
-    if (version >= 2 && version <= 5) {
+    // v6 → v7: vínculo com sistemas externos (alerta do DevCentral → tarefa).
+    if (version >= 2 && version <= 6) {
+      await t.exec('CREATE TABLE IF NOT EXISTS external_links (source TEXT NOT NULL, external_id TEXT NOT NULL, task_id TEXT NOT NULL, created_at BIGINT, PRIMARY KEY (source, external_id))');
       await t.exec('CREATE TABLE IF NOT EXISTS space_members (space_id BIGINT NOT NULL, user_id BIGINT NOT NULL, PRIMARY KEY (space_id, user_id))');
       // Quem já era convidado continua vendo o que via (todos os espaços existentes).
       if (version <= 5) await t.run("INSERT INTO space_members (space_id, user_id) SELECT s.id, u.id FROM spaces s, users u WHERE u.role IN ('guest', 'viewer') ON CONFLICT DO NOTHING");

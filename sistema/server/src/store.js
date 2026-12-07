@@ -158,6 +158,77 @@ export class Store {
     return rows.filter(r => allowed.has(r.space_id)).slice(0, limit).map(({ space_id, ...e }) => e);
   }
 
+  // ======================= integração DevCentral =======================
+  /** Lista "Alertas" do espaço "DevCentral · Operações" (só do administrador); cria na primeira vez. */
+  async devcentralList(author) {
+    const row = await this.db.get("SELECT value FROM cfg WHERE key = 'devcentral'");
+    if (row) {
+      const c = JSON.parse(row.value);
+      if (await this.db.get('SELECT id FROM lists WHERE id = ?', [c.list_id])) return c.list_id;
+    }
+    const statuses = [
+      { k: 'todo', n: 'Novo alerta', c: '#d92d4a', type: 'open' },
+      { k: 'doing', n: 'Investigando', c: '#1d7bff', type: 'active' },
+      { k: 'review', n: 'Recuperado · validar', c: '#e0a020', type: 'pause' },
+      { k: 'done', n: 'Concluído', c: '#11804a', type: 'done' },
+    ];
+    let lid;
+    await this.mutate('Espaço DevCentral · Operações criado', author, async q => {
+      const sid = (await q.get("INSERT INTO spaces (name, color, pos) VALUES ('DevCentral · Operações', '#19b46a', (SELECT COALESCE(MAX(pos), 0) + 1 FROM spaces)) RETURNING id")).id;
+      lid = (await q.get(`INSERT INTO lists (space_id, folder_id, name, pos, statuses, kind, settings) VALUES (?, NULL, 'Alertas', 0, ?, 'simple', ?) RETURNING id`,
+        [sid, JSON.stringify(statuses), JSON.stringify({ sla: true })])).id;
+      await q.run('INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', ['devcentral', JSON.stringify({ space_id: sid, list_id: lid })]);
+    }, { kind: 'workspace', snapshot: false });
+    return lid;
+  }
+
+  /**
+   * Alerta do DevCentral → tarefa. Idempotente pelo id do alerta:
+   * novo e ativo cria a tarefa (P1 crítico, P2 aviso); recuperado comenta e manda para validação;
+   * ativo de novo comenta e reabre.
+   */
+  async ingestDevcentralAlert(a = {}) {
+    const author = 'DevCentral';
+    const id = str(a.id, 200); if (!id) throw bad('Alerta sem id.');
+    const state = a.state === 'recovered' ? 'recovered' : 'active';
+    const title = str(a.title, 220) || 'Alerta operacional';
+    const proj = str(a.project_name, 80);
+    const evidence = str(a.evidence, 3000);
+    const url = /^https:\/\//.test(String(a.url || '')) ? str(a.url, 500) : '';
+    const link = await this.db.get('SELECT task_id FROM external_links WHERE source = ? AND external_id = ?', ['devcentral', id]);
+    const task = link ? await this.db.get('SELECT id, status, list_id FROM tasks WHERE id = ?', [link.task_id]) : null;
+
+    if (!task) {
+      if (state === 'recovered') return { task: null, action: 'ignored' };
+      const listId = await this.devcentralList(author);
+      const admins = (await this.db.all("SELECT id FROM users WHERE role = 'admin' AND active = 1")).map(u => u.id);
+      const sev = a.severity === 'critical' ? 'Crítico' : 'Aviso';
+      const d = [`**Projeto:** ${proj || '—'}`, `**Gravidade:** ${sev}`, evidence && `**Evidência:** ${evidence}`, url && `[Abrir no DevCentral](${url})`,
+        `_Criada automaticamente pelo DevCentral (alerta ${id})._`].filter(Boolean).join('\n\n');
+      const tid = await this.createTask({ t: `${proj ? `[${proj}] ` : ''}${title}`, d, list_id: listId, priority: a.severity === 'critical' ? 'P1' : 'P2', tipo: 'Incidente', assignees: admins }, author);
+      await this.mutate(`${tid}: alerta do DevCentral`, author, async q => {
+        await q.run('INSERT INTO external_links (source, external_id, task_id, created_at) VALUES (?, ?, ?, ?)', ['devcentral', id, tid, Date.now()]);
+        await this.notify(q, tid, 'assign', `🚨 DevCentral${proj ? ` · ${proj}` : ''}: ${title}`, author);
+      }, { kind: 'edit', taskId: tid, snapshot: false });
+      return { task: tid, action: 'created' };
+    }
+
+    const list = await this.list(task.list_id);
+    const type = statusOf(list, task.status)?.type;
+    if (state === 'recovered') {
+      await this.comment(task.id, `✅ DevCentral: alerta recuperado.${evidence ? ` ${evidence.slice(0, 500)}` : ''}`, author);
+      const target = statusesOf(list).find(s => s.type === 'pause');
+      if (target && type !== 'done' && task.status !== target.k) await this.setStatus(task.id, target.k, author);
+      return { task: task.id, action: 'recovered' };
+    }
+    // Reenvio do mesmo alerta com a tarefa ainda aberta: nada a fazer.
+    if (type !== 'done' && type !== 'pause') return { task: task.id, action: 'unchanged' };
+    await this.comment(task.id, `🚨 DevCentral: o alerta voltou a ocorrer.${evidence ? ` ${evidence.slice(0, 500)}` : ''}`, author);
+    const open = statusesOf(list).find(s => s.type === 'open');
+    if (open) await this.setStatus(task.id, open.k, author);
+    return { task: task.id, action: 'reopened' };
+  }
+
   // ======================= acesso por projeto =======================
   /** Espaços que a pessoa pode ver: null = todos (administrador e membro). */
   async allowedSpaces(user) {

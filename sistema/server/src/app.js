@@ -3,6 +3,7 @@
 // o navegador consulta /api/health a cada poucos segundos e recarrega quando a revisão muda.
 import { mailConfigured } from './mail.js';
 import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,6 +115,19 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
       await store.db.run('UPDATE users SET email = ?, pass_hash = ? WHERE id = ?', [email, hashPassword(password), u.id]);
       await store.consumeInvite(req.params.token);
       res.set('Set-Cookie', sessionCookie(auth, u.id)).json({ ok: true, user: { id: u.id, name: u.name } });
+    } catch (e) { next(e); }
+  });
+
+  // Integração DevCentral: alerta → tarefa. Autenticada pela chave DEVCENTRAL_TOKEN (Bearer), não pelo login.
+  api.post('/integrations/devcentral', async (req, res, next) => {
+    try {
+      const token = String(env.DEVCENTRAL_TOKEN || '').trim();
+      if (!token) throw new HttpError(503, 'Integração com o DevCentral não configurada.');
+      const got = Buffer.from(String(req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim());
+      const want = Buffer.from(token);
+      if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, 'Chave de integração inválida.');
+      const store = await getStore();
+      res.json({ ok: true, ...(await store.ingestDevcentralAlert(req.body?.alert || {})) });
     } catch (e) { next(e); }
   });
 
