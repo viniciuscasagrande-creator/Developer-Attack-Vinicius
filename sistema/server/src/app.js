@@ -127,7 +127,8 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
       const want = Buffer.from(token);
       if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, 'Chave de integração inválida.');
       const store = await getStore();
-      res.json({ ok: true, ...(await store.ingestDevcentralAlert(req.body?.alert || {})) });
+      // Alerta → tarefa; proposta de manutenção → solicitação na Caixa do administrador.
+      res.json({ ok: true, ...(req.body?.proposal ? await store.ingestDevcentralProposal(req.body.proposal) : await store.ingestDevcentralAlert(req.body?.alert || {})) });
     } catch (e) { next(e); }
   });
 
@@ -154,6 +155,11 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.post('/spaces', h(async (req, res, store) => ok(res, store, { id: await store.createSpace(req.body || {}, who(req)) }), M));
   api.patch('/spaces/:id', h(async (req, res, store) => { await store.updateSpace(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
   api.delete('/spaces/:id', h(async (req, res, store) => { await store.deleteSpace(+req.params.id, who(req)); await ok(res, store); }, A));
+  // DevCentral: status dos projetos, vínculo espaço → projeto, propostas pendentes e importação de tarefas.
+  api.get('/devcentral/projects', h(async (req, res, store) => res.json({ projects: await store.devcentralProjects() }), M));
+  api.put('/spaces/:id/devcentral', h(async (req, res, store) => { await store.setSpaceDevcentral(+req.params.id, req.body?.project_id, who(req)); await ok(res, store); }, A));
+  api.post('/devcentral/sync', h(async (req, res, store) => ok(res, store, await store.syncDevcentral()), A));
+  api.post('/devcentral/import-tasks', h(async (req, res, store) => ok(res, store, await store.importDevcentralTasks(who(req))), A));
   api.post('/folders', h(async (req, res, store) => ok(res, store, { id: await store.createFolder(req.body || {}, who(req)) }), M));
   api.patch('/folders/:id', h(async (req, res, store) => { await store.updateFolder(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
   api.delete('/folders/:id', h(async (req, res, store) => { await store.deleteFolder(+req.params.id, who(req)); await ok(res, store); }, A));

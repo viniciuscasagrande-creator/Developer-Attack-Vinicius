@@ -478,6 +478,59 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('integração DevCentral: projetos, propostas viram solicitações e tarefas importadas', async () => {
+    const calls = [];
+    const fake = async (method, path, body) => {
+      calls.push({ method, path, body });
+      if (path.endsWith('resource=projects')) return { projects: [{ id: 'p1', name: 'radar-api', last_deploy_status: 'READY', alerts: [] }] };
+      if (path.endsWith('resource=proposals')) return { proposals: [{ id: 'pr-1', project_name: 'radar-api', title: 'Atualizar dependências', body: 'npm audit', head: 'fix/deps', base: 'main' }] };
+      if (path.endsWith('resource=tasks')) return { tasks: [
+        { id: 'tk-1', projectName: 'radar-api', title: 'Revisar logs', priority: 'high', status: 'in_progress', checklist: [{ id: 'a', text: 'Ver erros', done: true }, { id: 'b', text: 'Corrigir', done: false }] },
+        { id: 'tk-2', projectName: 'Geral', title: 'Backup', priority: 'low', status: 'done', dueDate: '2026-12-20' }] };
+      if (path === '/api/central' && method === 'POST') return body.accept ? { ok: true, state: 'created', pr_url: 'https://github.com/x/y/pull/7' } : { ok: true, state: 'rejected' };
+      throw new Error('inesperado ' + path);
+    };
+    const s = await Store.open(await ENGINES.sqlite(), { devcentral: fake });
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: { DEVCENTRAL_TOKEN: 'chave-secreta-123' } }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const adm = { 'x-user': encodeURIComponent('Vinícius') };
+    try {
+      // fase 2: projetos e vínculo com o espaço
+      assert.equal((await (await fetch(`${base}/devcentral/projects`, { headers: adm })).json()).projects[0].name, 'radar-api');
+      await fetch(`${base}/spaces/1/devcentral`, json('PUT', { project_id: 'p1' }, adm));
+      let S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(S.devcentral.links['1'], 'p1');
+      assert.equal((await fetch(`${base}/spaces/1/devcentral`, json('PUT', { project_id: 'p1' }, { 'x-user': 'Naila' }))).status, 403);
+      // fase 3: proposta (aviso automático) + sincronização não duplica
+      const push = await (await fetch(`${base}/integrations/devcentral`, json('POST', { proposal: { id: 'pr-1', project_name: 'radar-api', title: 'Atualizar dependências', head: 'fix/deps', base: 'main' } }, { authorization: 'Bearer chave-secreta-123' }))).json();
+      assert.equal(push.action, 'created');
+      assert.equal((await (await fetch(`${base}/devcentral/sync`, json('POST', {}, adm))).json()).created, 0);
+      S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      const rq = S.requests.find(r => r.source === 'devcentral');
+      assert.match(rq.title, /\[radar-api\] Manutenção: Atualizar dependências/);
+      assert.ok(S.notifications.some(x => /DevCentral propôs/.test(x.txt)));
+      const dec = await (await fetch(`${base}/requests/${rq.id}/decide`, json('POST', { accept: true }, adm))).json();
+      assert.deepEqual(calls.at(-1).body, { action: 'decide', id: 'pr-1', accept: true });
+      S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      const tk = S.tasks.find(t => t.id === dec.task);
+      assert.equal(tk.tipo, 'Requisição de mudança');
+      assert.ok(S.tasks.find(t => t.id === dec.task));
+      // fase 4: importar tarefas (duas vezes não duplica)
+      let imp = await (await fetch(`${base}/devcentral/import-tasks`, json('POST', {}, adm))).json();
+      assert.equal(imp.created, 2);
+      imp = await (await fetch(`${base}/devcentral/import-tasks`, json('POST', {}, adm))).json();
+      assert.equal(imp.created, 0); assert.equal(imp.skipped, 2);
+      S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      const lt = S.tasks.filter(t => t.list_id === imp.list_id);
+      assert.equal(lt.length, 2);
+      const logs = lt.find(t => /Revisar logs/.test(t.t));
+      assert.equal(logs.t, '[radar-api] Revisar logs');
+      assert.equal(logs.status, 'doing');
+      assert.equal(logs.sub.length, 2);
+      assert.equal(lt.find(t => t.t === 'Backup').status, 'done');
+    } finally { server.close(); }
+  });
+
   test('na Vercel sem APP_PASSWORD o sistema não abre', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const server = await listen(createApp(() => s, { realtime: 'poll', env: { VERCEL: '1' } }));

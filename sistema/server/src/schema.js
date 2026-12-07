@@ -3,7 +3,7 @@
 import { readSeed } from './db.js';
 import { RADAR_STATUSES, TCOL } from '../../shared/domain.js';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 const T = dialect => {
   const ID = dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -43,7 +43,8 @@ const T = dialect => {
     `CREATE TABLE IF NOT EXISTS attachments (id ${ID}, task_id TEXT NOT NULL, name TEXT NOT NULL, mime TEXT, size INTEGER, data TEXT NOT NULL,
       user_name TEXT, at BIGINT)`,
     `CREATE TABLE IF NOT EXISTS requests (id ${ID}, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', list_id BIGINT, requester_id BIGINT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending', reply TEXT, task_id TEXT, created_at BIGINT NOT NULL, decided_at BIGINT, decided_by TEXT)`,
+      status TEXT NOT NULL DEFAULT 'pending', reply TEXT, task_id TEXT, created_at BIGINT NOT NULL, decided_at BIGINT, decided_by TEXT,
+      source TEXT, external_id TEXT)`,
     `CREATE TABLE IF NOT EXISTS external_links (source TEXT NOT NULL, external_id TEXT NOT NULL, task_id TEXT NOT NULL, created_at BIGINT, PRIMARY KEY (source, external_id))`,
     `CREATE TABLE IF NOT EXISTS space_members (space_id BIGINT NOT NULL, user_id BIGINT NOT NULL, PRIMARY KEY (space_id, user_id))`,
     `CREATE TABLE IF NOT EXISTS notifications (id ${ID}, user_id BIGINT NOT NULL, at BIGINT NOT NULL, kind TEXT, task_id TEXT, txt TEXT NOT NULL,
@@ -128,7 +129,8 @@ export async function migrate(db, store) {
     // v4 → v5: notificações também por e-mail (users.notify_email).
     // v5 → v6: convidados só veem os projetos (espaços) liberados (space_members).
     // v6 → v7: vínculo com sistemas externos (alerta do DevCentral → tarefa).
-    if (version >= 2 && version <= 6) {
+    // v7 → v8: solicitações vindas de sistemas externos (proposta de manutenção do DevCentral).
+    if (version >= 2 && version <= 7) {
       await t.exec('CREATE TABLE IF NOT EXISTS external_links (source TEXT NOT NULL, external_id TEXT NOT NULL, task_id TEXT NOT NULL, created_at BIGINT, PRIMARY KEY (source, external_id))');
       await t.exec('CREATE TABLE IF NOT EXISTS space_members (space_id BIGINT NOT NULL, user_id BIGINT NOT NULL, PRIMARY KEY (space_id, user_id))');
       // Quem já era convidado continua vendo o que via (todos os espaços existentes).
@@ -141,6 +143,11 @@ export async function migrate(db, store) {
         : (await t.all('PRAGMA table_info(users)')).map(r => r.name);
       if (!has3.includes('invite_only')) await t.exec('ALTER TABLE users ADD COLUMN invite_only INTEGER NOT NULL DEFAULT 0');
       if (!has3.includes('notify_email')) await t.exec('ALTER TABLE users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 0');
+      const rq = db.dialect === 'pg'
+        ? (await t.all("SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'requests'")).map(r => r.name)
+        : (await t.all('PRAGMA table_info(requests)')).map(r => r.name);
+      if (!rq.includes('source')) await t.exec('ALTER TABLE requests ADD COLUMN source TEXT');
+      if (!rq.includes('external_id')) await t.exec('ALTER TABLE requests ADD COLUMN external_id TEXT');
       await t.run('INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', ['schema', String(SCHEMA_VERSION)]);
       return;
     }

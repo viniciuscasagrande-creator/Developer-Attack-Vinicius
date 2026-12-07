@@ -3,6 +3,7 @@ import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
 import { Meter, Avatars, Tag } from '../ui.jsx';
+import { DevcentralCard } from './Devcentral.jsx';
 import { tasksOfList, isDoneT, listsOfSpace, pagesOf, tagsOfSpace, pct, timeAgo, go } from '../model.js';
 
 export default function SpaceView({ sp, setModal, prompt, guest }) {
@@ -24,6 +25,7 @@ export default function SpaceView({ sp, setModal, prompt, guest }) {
             <div><b>{done}</b><span>concluídas</span></div>
           </div>
         </div>
+        {!guest && <DevcentralCard sp={sp} />}
         {!guest && (
           <div className="row-gap">
             <button className="btn" onClick={() => prompt({ title: 'Nova lista', label: 'Nome da lista', ok: 'Criar lista', run: name => act(() => api.createList({ space_id: sp.id, name }), 'Lista criada').then(r => r?.id && go('l/' + r.id + '/lista')) })}><I n="list" size={15} />Nova lista</button>

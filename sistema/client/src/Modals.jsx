@@ -96,17 +96,20 @@ function DecideBox({ r, accept, close }) {
   const [priority, setPriority] = useState('P3');
   const [due, setDue] = useState('');
   const [reply, setReply] = useState('');
-  const who = S.users.find(u => u.id === r.requester_id)?.name || 'a pessoa';
+  const dc = r.source === 'devcentral';
+  const who = dc ? 'DevCentral' : S.users.find(u => u.id === r.requester_id)?.name || 'a pessoa';
   const send = async e => {
     e.preventDefault();
     close();
     await act(() => api.decideRequest(r.id, accept ? { accept: true, title, list_id: +list, priority, due, reply } : { accept: false, reply }),
-      accept ? `Aceita. ${who} foi avisado(a).` : `Recusada. ${who} foi avisado(a).`, { undoable: false });
+      dc ? (accept ? 'Aprovada no DevCentral: tarefa criada e pull request (draft) solicitado.' : 'Proposta recusada no DevCentral.')
+        : accept ? `Aceita. ${who} foi avisado(a).` : `Recusada. ${who} foi avisado(a).`, { undoable: false });
   };
   return (
     <form onSubmit={send} className="mgrid">
       <h3>{accept ? 'Aceitar solicitação' : 'Recusar solicitação'}</h3>
       <p className="muted" style={{ margin: 0 }}>De <b>{who}</b>: {r.title}</p>
+      {dc && <p className="note" style={{ margin: 0 }}>{accept ? 'Ao aceitar, o DevCentral aprova a proposta e abre o pull request (draft) da branch.' : 'Ao recusar, a proposta é descartada no DevCentral.'}</p>}
       {accept && <>
         <label className="fld"><span>Título da tarefa</span><input className="inp" value={title} onChange={e => setTitle(e.target.value)} /></label>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>

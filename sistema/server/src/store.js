@@ -2,6 +2,7 @@
 // espaços → pastas → listas (status próprios), tarefas completas, pessoas, notificações, páginas.
 // Toda mudança passa por mutate(): snapshot (desfazer) → transação → evento no feed. rev = id do último evento.
 import { sendMail, notificationMail } from './mail.js';
+import { devcentralApi } from './devcentral.js';
 import {
   applyStatus, prio, statusOf, statusesOf, TIPOS, VAL, OUT_OF_SCOPE, PRIO_IMPURG, DEFAULT_STATUSES, RADAR_STATUSES, currentStage,
 } from '../../shared/domain.js';
@@ -26,7 +27,7 @@ const str = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 const int = v => (v === null || v === undefined || v === '' ? null : Number.isFinite(+v) ? Math.trunc(+v) : null);
 
 export class Store {
-  constructor(db, { mailer = sendMail } = {}) { this.db = db; this.listeners = new Set(); this.mailer = mailer; }
+  constructor(db, { mailer = sendMail, devcentral = devcentralApi() } = {}) { this.db = db; this.listeners = new Set(); this.mailer = mailer; this.devcentral = devcentral; }
 
   static async open(db, opts) {
     const s = new Store(db, opts);
@@ -113,6 +114,10 @@ export class Store {
     } else if (forUser) {
       out.access = {};
       for (const r of await q.all('SELECT space_id, user_id FROM space_members')) (out.access[r.user_id] ||= []).push(+r.space_id);
+      // DevCentral: espaço de operações e vínculo espaço → projeto (só administrador e membro).
+      const dc = await q.get("SELECT value FROM cfg WHERE key = 'devcentral'");
+      const dl = await q.get("SELECT value FROM cfg WHERE key = 'devcentral_links'");
+      out.devcentral = { ...(dc ? JSON.parse(dc.value) : {}), links: dl ? JSON.parse(dl.value) : {} };
     }
     if (forUser) {
       out.notifications = (await q.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 200', [forUser]))
@@ -122,7 +127,7 @@ export class Store {
         ? q.all('SELECT * FROM requests ORDER BY id DESC LIMIT 300')
         : q.all('SELECT * FROM requests WHERE requester_id = ? ORDER BY id DESC LIMIT 300', [forUser])))
         .map(r => ({ id: r.id, title: r.title, body: r.body, list_id: r.list_id, requester_id: r.requester_id, status: r.status, reply: r.reply,
-          task_id: r.task_id, created_at: r.created_at, decided_at: r.decided_at, decided_by: r.decided_by }));
+          task_id: r.task_id, created_at: r.created_at, decided_at: r.decided_at, decided_by: r.decided_by, source: r.source || null }));
     }
     return out;
   }
@@ -227,6 +232,93 @@ export class Store {
     const open = statusesOf(list).find(s => s.type === 'open');
     if (open) await this.setStatus(task.id, open.k, author);
     return { task: task.id, action: 'reopened' };
+  }
+
+  /** Proposta de manutenção do DevCentral → solicitação na Caixa do administrador (sem duplicar). */
+  async ingestDevcentralProposal(p = {}) {
+    const author = 'DevCentral';
+    const id = str(p.id, 200); if (!id) throw bad('Proposta sem id.');
+    const old = await this.db.get("SELECT id FROM requests WHERE source = 'devcentral' AND external_id = ?", [id]);
+    if (old) return { request: old.id, action: 'unchanged' };
+    const listId = await this.devcentralList(author);
+    const proj = str(p.project_name, 80);
+    const title = `${proj ? `[${proj}] ` : ''}Manutenção: ${str(p.title, 200) || 'proposta'}`;
+    const repo = /^https:\/\//.test(String(p.repo_url || '')) ? str(p.repo_url, 300) : '';
+    const body = [`**Proposta de manutenção do DevCentral**`, `**Projeto:** ${proj || '—'}`,
+      `**Branch:** \`${str(p.head, 130)}\` → \`${str(p.base, 130)}\``, repo && `**Repositório:** ${repo}`, str(p.body, 6000),
+      `_Aceitar aprova a proposta no DevCentral e abre o pull request (draft) da branch. Recusar descarta._`].filter(Boolean).join('\n\n');
+    let rid;
+    await this.mutate(`Proposta do DevCentral: ${title}`, author, async q => {
+      rid = (await q.get('INSERT INTO requests (title, body, list_id, requester_id, status, created_at, source, external_id) VALUES (?, ?, ?, 0, ?, ?, ?, ?) RETURNING id',
+        [title.slice(0, 300), body.slice(0, 20000), listId, 'pending', Date.now(), 'devcentral', id])).id;
+      for (const a of await q.all("SELECT id FROM users WHERE role = 'admin' AND active = 1"))
+        await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [a.id, Date.now(), 'request', null, `🔧 DevCentral propôs uma manutenção: ${title}`, author]);
+    }, { kind: 'request', snapshot: false });
+    return { request: rid, action: 'created' };
+  }
+
+  /** Busca no DevCentral as propostas pendentes (as que não chegaram pelo aviso automático). */
+  async syncDevcentral() {
+    const { proposals = [] } = await this.devcentral('GET', '/api/central?resource=proposals');
+    let created = 0;
+    for (const p of proposals) if ((await this.ingestDevcentralProposal(p)).action === 'created') created++;
+    return { proposals: proposals.length, created };
+  }
+
+  /** Projetos do DevCentral com deploy, último commit e alertas ativos. */
+  async devcentralProjects() {
+    const { projects = [] } = await this.devcentral('GET', '/api/central?resource=projects');
+    return projects;
+  }
+
+  /** Liga (ou desliga, com projectId vazio) um espaço da Central a um projeto do DevCentral. */
+  async setSpaceDevcentral(spaceId, projectId, author) {
+    if (!(await this.db.get('SELECT id FROM spaces WHERE id = ?', [int(spaceId)]))) throw notFound('Espaço não encontrado.');
+    const row = await this.db.get("SELECT value FROM cfg WHERE key = 'devcentral_links'");
+    const links = row ? JSON.parse(row.value) : {};
+    const pid = str(projectId, 200);
+    if (pid) links[int(spaceId)] = pid; else delete links[int(spaceId)];
+    await this.mutate(pid ? 'Espaço ligado a um projeto do DevCentral' : 'Espaço desligado do DevCentral', author,
+      q => q.run(UPSERT_CFG, ['devcentral_links', JSON.stringify(links)]), { kind: 'workspace', snapshot: false });
+  }
+
+  /** Traz as tarefas do DevCentral para a lista "Tarefas do DevCentral" (sem duplicar; pode rodar de novo). */
+  async importDevcentralTasks(author) {
+    const { tasks = [] } = await this.devcentral('GET', '/api/central?resource=tasks');
+    await this.devcentralList(author);
+    const c = JSON.parse((await this.db.get("SELECT value FROM cfg WHERE key = 'devcentral'")).value);
+    let listId = c.tasks_list_id && (await this.db.get('SELECT id FROM lists WHERE id = ?', [c.tasks_list_id])) ? c.tasks_list_id : null;
+    if (!listId) {
+      listId = await this.createList({ space_id: c.space_id, name: 'Tarefas do DevCentral' }, author);
+      await this.db.run(UPSERT_CFG, ['devcentral', JSON.stringify({ ...c, tasks_list_id: listId })]);
+    }
+    const list = await this.list(listId);
+    const sts = statusesOf(list);
+    const byType = type => (sts.find(s => s.type === type) || sts[0]).k;
+    const PR = { high: 'P2', medium: 'P3', low: 'P4' };
+    const me = await this.userByName(author);
+    let created = 0, skipped = 0;
+    for (const t of tasks) {
+      const ext = str(t.id, 200);
+      if (!ext || await this.db.get("SELECT task_id FROM external_links WHERE source = 'devcentral-task' AND external_id = ?", [ext])) { skipped++; continue; }
+      const proj = str(t.projectName, 80);
+      const d = [proj && `**Projeto:** ${proj}`, str(t.notes, 15000), t.issueUrl && /^https:\/\//.test(t.issueUrl) && `**Issue:** ${str(t.issueUrl, 500)}`,
+        t.assignee && t.assignee !== 'Admin' && `**Responsável no DevCentral:** ${str(t.assignee, 80)}`,
+        `_Importada do DevCentral (tarefa ${ext})._`].filter(Boolean).join('\n\n');
+      const status = t.status === 'done' ? byType('done') : t.status === 'in_progress' ? byType('active') : byType('open');
+      const tid = await this.createTask({ t: `${proj && proj !== 'Geral' ? `[${proj}] ` : ''}${str(t.title, 260)}`, d, list_id: listId, status,
+        priority: PR[t.priority] || 'P3', due: DAY.test(t.dueDate || '') ? t.dueDate : '', assignees: me ? [me.id] : [] }, author);
+      await this.mutate(`${tid}: importada do DevCentral`, author, async q => {
+        await q.run('INSERT INTO external_links (source, external_id, task_id, created_at) VALUES (?, ?, ?, ?)', ['devcentral-task', ext, tid, Date.now()]);
+        let pos = 0;
+        for (const it of Array.isArray(t.checklist) ? t.checklist.slice(0, 100) : []) {
+          const txt = str(it?.text, 300); if (!txt) continue;
+          await q.run('INSERT INTO subtasks (task_id, t, ok, pos) VALUES (?, ?, ?, ?)', [tid, txt, it.done ? 1 : 0, pos++]);
+        }
+      }, { kind: 'edit', taskId: tid, snapshot: false });
+      created++;
+    }
+    return { total: tasks.length, created, skipped, list_id: listId };
   }
 
   // ======================= acesso por projeto =======================
@@ -987,15 +1079,21 @@ export class Store {
     const accept = !!body.accept;
     const reply = String(body.reply || '').trim().slice(0, 2000) || null;
     let taskId = null;
+    // Proposta de manutenção do DevCentral: a decisão vai primeiro para lá (aceitar abre o pull request draft).
+    let dc = null;
+    if (r.source === 'devcentral') dc = await this.devcentral('POST', '/api/central', { action: 'decide', id: r.external_id, accept });
     if (accept) {
-      taskId = await this.createTask({ t: str(body.title, 300) || r.title, d: r.body, list_id: int(body.list_id) || r.list_id, priority: body.priority, due: body.due }, author);
+      taskId = await this.createTask({ t: str(body.title, 300) || r.title, d: r.body, list_id: int(body.list_id) || r.list_id, priority: body.priority, due: body.due,
+        ...(dc ? { tipo: 'Requisição de mudança' } : {}) }, author);
       await this.addLogRaw(taskId, `Criada a partir da solicitação #${r.id}`, author);
+      if (dc?.pr_url) await this.comment(taskId, `🔀 Pull request (draft) aberto pelo DevCentral: ${dc.pr_url}`, 'DevCentral');
+      else if (dc) await this.comment(taskId, `⚠️ Proposta aprovada no DevCentral, mas o pull request não foi aberto (${dc.error || 'erro'}). Abra pela tela de Operações do DevCentral.`, 'DevCentral');
     }
     await this.mutate(`Solicitação ${accept ? 'aceita' : 'recusada'}: ${r.title}`, author, async q => {
       await q.run('UPDATE requests SET status = ?, reply = ?, task_id = ?, decided_at = ?, decided_by = ? WHERE id = ?', [accept ? 'accepted' : 'rejected', reply, taskId, Date.now(), n(author), r.id]);
       const txt = accept ? `Sua solicitação foi aceita e virou a tarefa ${taskId}: ${r.title}${reply ? ` · ${reply}` : ''}`
         : `Sua solicitação foi recusada: ${r.title}${reply ? ` · Motivo: ${reply}` : ''}`;
-      await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [r.requester_id, Date.now(), 'request', taskId, txt, n(author)]);
+      if (r.requester_id) await q.run('INSERT INTO notifications (user_id, at, kind, task_id, txt, actor) VALUES (?, ?, ?, ?, ?, ?)', [r.requester_id, Date.now(), 'request', taskId, txt, n(author)]);
     }, { kind: 'request', snapshot: false, taskId });
     return taskId;
   }

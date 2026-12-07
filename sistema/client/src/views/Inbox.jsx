@@ -10,7 +10,7 @@ import { timeAgo, taskById, statusesOfTask } from '../model.js';
 const KIND = { request: ['send', 'Solicitação'], assign: ['user', 'Atribuição'], status: ['target', 'Status'], comment: ['msg', 'Comentário'], mention: ['msg', 'Menção'] };
 
 export default function Inbox({ open, setModal }) {
-  const { S, now, reload } = useApp();
+  const { S, now, reload, act, notify } = useApp();
   const admin = S.me?.role === 'admin';
   const reqs = S.requests || [];
   const pending = reqs.filter(r => r.status === 'pending');
@@ -29,6 +29,7 @@ export default function Inbox({ open, setModal }) {
         </div>
         <span className="spacer" />
         {!admin && <button className="btn sm pri" onClick={() => setModal({ kind: 'request' })}><I n="send" size={14} />Solicitar tarefa</button>}
+        {admin && tab === 'req' && S.devcentral && <button className="btn sm" onClick={() => act(() => api.devcentralSync(), null, { undoable: false }).then(r => r && notify(r.created ? `${r.created} proposta(s) nova(s) do DevCentral` : 'Nenhuma proposta nova no DevCentral'))}><I n="repeat" size={14} />Buscar propostas do DevCentral</button>}
         {tab !== 'req' && all.some(n => !n.read) && <button className="btn sm" onClick={() => read('all')}><I n="check" size={14} />Marcar todas como lidas</button>}
       </div>
       <div className="content white">
@@ -61,7 +62,7 @@ function Requests({ reqs, admin, open, setModal, now }) {
   const { S } = useApp();
   if (!reqs.length) return <Empty icon="send" title="Nenhuma solicitação">{admin ? 'Quando alguém pedir uma tarefa, ela aparece aqui para você aceitar ou recusar.' : 'Use "Solicitar tarefa" para pedir algo. Você é avisado da resposta e, se aceita, de quando começar e terminar.'}</Empty>;
   return reqs.map(r => {
-    const u = S.users.find(x => x.id === r.requester_id);
+    const u = r.source === 'devcentral' ? { name: 'DevCentral', color: '#19b46a' } : S.users.find(x => x.id === r.requester_id);
     const t = taskById(S, r.task_id);
     const tStatus = t ? statusesOfTask(S, t).find(s => s.k === t.status) : null;
     return (
@@ -69,7 +70,7 @@ function Requests({ reqs, admin, open, setModal, now }) {
         <Avatar u={u || { name: '?', color: '#8a8f98' }} size="lg" />
         <div className="b">
           <div className="note" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            <I n="send" size={13} />{admin ? (u?.name || '?') + ' pediu' : 'Você pediu'} · <span style={{ color: RSTAT[r.status][1], fontWeight: 600 }}>{RSTAT[r.status][0]}</span>
+            <I n="send" size={13} />{r.source === 'devcentral' ? 'DevCentral propôs' : admin ? (u?.name || '?') + ' pediu' : 'Você pediu'} · <span style={{ color: RSTAT[r.status][1], fontWeight: 600 }}>{RSTAT[r.status][0]}</span>
             {t && <> · <b style={{ color: 'var(--ink-2)' }}>{t.id}</b> {tStatus ? tStatus.n : ''}</>}
           </div>
           <div className="txt"><b>{r.title}</b></div>

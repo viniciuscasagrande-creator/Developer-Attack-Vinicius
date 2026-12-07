@@ -64,6 +64,10 @@ export const api = {
   updateAc: (id, ok) => call('PATCH', '/ac/' + id, { ok }),
   updatePd: (id, body) => call('PATCH', '/pd/' + id, body),
   updateCfg: body => call('PUT', '/cfg', body),
+  devcentralProjects: () => call('GET', '/devcentral/projects'),
+  setSpaceDevcentral: (id, project_id) => call('PUT', `/spaces/${id}/devcentral`, { project_id }),
+  devcentralSync: () => call('POST', '/devcentral/sync'),
+  devcentralImport: () => call('POST', '/devcentral/import-tasks'),
   createRequest: b => call('POST', '/requests', b), decideRequest: (id, b) => call('POST', `/requests/${id}/decide`, b),
   markRead: ids => call('POST', '/notifications/read', { ids }),
 
