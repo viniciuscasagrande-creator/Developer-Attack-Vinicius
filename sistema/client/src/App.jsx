@@ -67,7 +67,7 @@ export default function App() {
   });
 
   if (phase === 'login') return <LoginGate />;
-  if ((phase === 'error' || error) && !S) return <div className="boot"><h1>Servidor indisponível</h1><p className="muted">{error}</p><p>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <>Inicie o servidor com <code>npm run dev</code> ou <code>npm start</code> na pasta <code>sistema</code>.</>}</p><button className="btn" onClick={() => location.reload()}>Tentar de novo</button></div>;
+  if ((phase === 'error' || error) && !S) return <div className="boot"><h1>Servidor indisponível</h1><p className="muted">{error}</p><p>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <ServerHint error={error} />}</p><button className="btn" onClick={() => location.reload()}>Tentar de novo</button></div>;
   if (!S) return <div className="boot"><div className="logo big">DA</div><p className="muted">Carregando o painel…</p></div>;
   if (!user) return <UserGate onDone={n => { setUser(n); setUserState(n); }} />;
 
@@ -164,6 +164,16 @@ export default function App() {
       <Pct pct={pctDone(sc)} />
     </div>
   );
+}
+
+/** Explica o erro de conexão conforme o ambiente (Vercel ou computador local). */
+function ServerHint({ error }) {
+  const local = /^(localhost|127.|192.168.|10.)/.test(location.hostname);
+  if (!local && /404/.test(error || '')) {
+    return <>A API não foi publicada. Na Vercel, abra <b>Settings → Build and Deployment</b>, defina <b>Root Directory = sistema</b> e <b>Framework Preset = Other</b>, e faça <b>Redeploy</b>.</>;
+  }
+  if (!local) return <>Confira os <b>Logs</b> do projeto na Vercel e as variáveis <code>APP_PASSWORD</code> e <code>DATABASE_URL</code>.</>;
+  return <>Inicie o servidor com <code>npm run dev</code> ou <code>npm start</code> na pasta <code>sistema</code>.</>;
 }
 
 const NavA = ({ v, cur, n, children }) => (

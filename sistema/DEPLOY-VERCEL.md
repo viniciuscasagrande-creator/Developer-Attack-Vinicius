@@ -64,5 +64,5 @@ O mesmo caminho serve para o painel HTML publicado no claude.ai: **Copiar JSON**
 |---|---|
 | "Banco não configurado" | Faça o passo 2 e depois **Redeploy**. |
 | "Sistema sem senha configurada" | Cadastre `APP_PASSWORD` em **Settings → Environment Variables** e faça **Redeploy**. |
-| Página 404 em `/api/...` | Confira se o **Root Directory** é `sistema` (**Settings → Build and Deployment**). |
+| "Servidor indisponível · Erro 404" ou link terminando em `-client.vercel.app` | O Root Directory ficou `sistema/client`. Em **Settings → Build and Deployment**, mude para `sistema`, ponha **Framework Preset = Other** e faça **Redeploy**. Para um link sem `-client`, renomeie o projeto em **Settings → General**. |
 | Erro 500 | Veja em **Logs** no projeto da Vercel. |
