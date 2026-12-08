@@ -864,3 +864,22 @@ button.prow:hover .lab { color: var(--accent-ink); }
   border: 0; background: transparent; color: var(--ink-3, #8a93a6); border-radius: 8px; cursor: pointer; }
 .pw-eye:hover { color: var(--ink, #fff); background: rgba(127,127,127,.12); }
 .pw-eye:focus-visible { outline: 2px solid var(--acc, #3d8bff); outline-offset: 1px; }
+
+/* Relatórios (PDF / Excel) */
+.rep-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rep-levels button { text-align: left; border: 1.5px solid var(--line); border-radius: var(--r-lg); padding: 10px 12px; display: grid; gap: 4px; background: var(--surface); }
+.rep-levels button b { font-size: 14px; }
+.rep-levels button span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.rep-levels button.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.rep-levels button:hover:not(.on) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.rep-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.ck-line { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+.ck-line input { width: 16px; height: 16px; accent-color: var(--accent); }
+.rep-prev { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 12px; border-radius: var(--r-lg); background: var(--sunken); font-size: 13px; color: var(--muted); }
+.rep-prev b { color: var(--ink); }
+.rep-prev .ok b { color: var(--grn, #11804a); }
+.rep-prev .bad b { color: var(--red); }
+.rep-prev .warn b { color: #b07a00; }
+.rep-mail { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 14px 14px; display: grid; gap: 10px; margin: 0; }
+.rep-mail legend { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 6px; display: inline-flex; gap: 6px; align-items: center; }
+@media (max-width: 900px) { .rep-levels { grid-template-columns: 1fr; } .hide-sm { display: none; } }

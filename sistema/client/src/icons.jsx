@@ -57,6 +57,7 @@ const P = {
   layers: 'M12 3 2 8l10 5 10-5zM2 13l10 5 10-5',
   target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01',
   warn: 'M12 3 2 20h20zM12 9v5M12 17h.01',
+  report: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9.5 17v-3M12.5 17v-6M15.5 17v-2',
 };
 
 export default function I({ n, size, style, className }) {

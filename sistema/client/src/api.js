@@ -76,6 +76,7 @@ export const api = {
   updateUser: (id, b) => call('PATCH', '/users/' + id, b),
   inviteLink: id => call('POST', `/users/${id}/invite`),
   notifyEmail: b => call('POST', '/me/notify-email', b),
+  reportEmail: b => call('POST', '/reports/email', b),
   changePassword: b => call('POST', '/me/password', b),
 
   undo: () => call('POST', '/undo'),
