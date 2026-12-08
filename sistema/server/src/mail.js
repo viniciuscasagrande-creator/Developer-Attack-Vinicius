@@ -10,7 +10,9 @@ async function smtpSend(msg) {
     const { default: nodemailer } = await import('nodemailer');
     smtp = nodemailer.createTransport(process.env.SMTP_URL);
   }
-  await smtp.sendMail({ from: FROM(), ...msg });
+  // Anexos chegam em base64 (formato do Resend); o nodemailer precisa saber a codificação.
+  const attachments = msg.attachments?.map(a => ({ ...a, encoding: 'base64' }));
+  await smtp.sendMail({ from: FROM(), ...msg, ...(attachments ? { attachments } : {}) });
 }
 
 async function resendSend(msg) {
@@ -51,4 +53,28 @@ export function notificationMail(n, to) {
   <div style="font-size:12px;color:#9aa0ac;margin-top:16px">Você recebe este e-mail porque ativou as notificações por e-mail. Para desligar, use o menu da sua foto no sistema.</div>
 </div>`;
   return { to, subject, text, html };
+}
+
+/**
+ * E-mail com o relatório anexado (PDF e/ou Excel). to: lista de e-mails; files: [{ filename, content (base64) }].
+ * summary: linhas curtas com os indicadores; o texto sempre registra que a gestão é por SLA (ITIL).
+ */
+export function reportMail({ to, subject, message, summary = [], files, sender }) {
+  const lines = summary.slice(0, 20).map(s => String(s).slice(0, 200));
+  const subj = String(subject || 'Relatório de atividades').slice(0, 180);
+  const text = [message ? message + '\n' : null, ...lines, '', `Relatório em anexo: ${files.map(f => f.filename).join(', ')}.`,
+    `${sender ? `Enviado por ${sender}. ` : ''}Gestão de atividades por SLA (ITIL) · Developer-Attack-Vinicius`, APP_URL()].filter(x => x != null).join('\n');
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#1d1f24">
+  <div style="font-weight:800;font-size:18px;margin-bottom:4px">Developer-Attack-<span style="color:#19b46a">Vinicius</span></div>
+  <div style="color:#6b7080;font-size:13px;margin-bottom:20px">Central de atividades · Gestão por SLA (ITIL)</div>
+  <div style="border:1px solid #e4e6eb;border-radius:12px;padding:18px">
+    <div style="font-size:12px;color:#1d7bff;font-weight:700;text-transform:uppercase;letter-spacing:.04em">Relatório de atividades</div>
+    <div style="font-size:16px;font-weight:700;margin:6px 0 12px">${esc(subj)}</div>
+    ${message ? `<div style="font-size:14px;line-height:1.5;margin-bottom:12px;white-space:pre-wrap">${esc(String(message).slice(0, 2000))}</div>` : ''}
+    ${lines.length ? `<ul style="font-size:13px;line-height:1.6;padding-left:18px;margin:0 0 12px">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+    <div style="font-size:13px;color:#6b7080">Em anexo: ${files.map(f => esc(f.filename)).join(', ')}</div>
+  </div>
+  <div style="font-size:12px;color:#9aa0ac;margin-top:16px">${sender ? `Enviado por ${esc(sender)} · ` : ''}Este sistema trabalha sobre SLA e ITIL: prioridade por impacto × urgência e prazos em horas úteis.</div>
+</div>`;
+  return { to, subject: `[Developer Attack] ${subj}`.slice(0, 190), text, html, attachments: files.map(f => ({ filename: f.filename, content: f.content })) };
 }

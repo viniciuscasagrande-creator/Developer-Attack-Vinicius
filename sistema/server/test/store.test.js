@@ -400,6 +400,36 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('relatório por e-mail: anexa PDF/Excel, valida destinatários e registra SLA · ITIL', async () => {
+    const sent = [];
+    const s = await Store.open(await ENGINES.sqlite(), { mailer: m => { sent.push(m); } });
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const adm = { 'x-user': encodeURIComponent('Vinícius') };
+      const pdf = { filename: 'Relatorio-Medio-geral-2026-12-08.pdf', content: Buffer.from('%PDF-1.4 teste').toString('base64') };
+      const xlsx = { filename: 'Relatorio-Medio-geral-2026-12-08.xlsx', content: Buffer.from('PK teste').toString('base64') };
+      const post = (b, h = adm) => fetch(`${base}/reports/email`, json('POST', b, h));
+      assert.equal((await post({ to: 'nao-e-email', files: [pdf] })).status, 400);
+      assert.equal((await post({ to: 'a@x.com', files: [] })).status, 400);
+      assert.equal((await post({ to: 'a@x.com', files: [{ filename: 'x.exe', content: 'AAAA' }] })).status, 400);
+      assert.equal((await post({ to: 'a@x.com', files: [{ filename: 'x.pdf', content: '<script>' }] })).status, 400);
+      const r = await post({ to: 'naila@x.com, b@x.com', subject: 'Relatório semanal', message: 'Segue.', summary: ['25 atividades'], files: [pdf, xlsx] });
+      assert.equal(r.status, 200);
+      assert.equal((await r.json()).sent, 2);
+      assert.equal(sent.length, 1);
+      assert.deepEqual(sent[0].to, ['naila@x.com', 'b@x.com']);
+      assert.equal(sent[0].attachments.length, 2);
+      assert.equal(sent[0].attachments[0].content, pdf.content);
+      assert.match(sent[0].subject, /Relatório semanal/);
+      assert.match(sent[0].html, /SLA e ITIL/);
+      assert.match(sent[0].text, /SLA \(ITIL\)/);
+      // Somente visualização não envia.
+      await fetch(`${base}/users`, json('POST', { name: 'Vera', role: 'viewer', email: 'vera@x.com' }, adm));
+      assert.equal((await post({ to: 'a@x.com', files: [pdf] }, { 'x-user': 'Vera' })).status, 403);
+    } finally { server.close(); }
+  });
+
   test('convidado só vê os projetos liberados', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));

@@ -3,6 +3,9 @@
 Versão completa do painel de atividades do **Radar de Talentos**, com servidor próprio e banco de dados.
 Sistema de trabalho no estilo **ClickUp**, com servidor próprio e banco de dados. Tudo o que o painel HTML faz, e mais:
 
+> **O sistema trabalha sobre SLA e ITIL.** Toda atividade tem tipo ITIL (Incidente, Problema, Requisição de mudança, Requisição de serviço), prioridade pela matriz impacto × urgência (P1–P4) e prazos de resposta e resolução em horas úteis, com o relógio pausado em espera. Relatórios, telas e e-mails registram essa metodologia.
+
+
 - **Espaços → pastas → listas**, cada lista com seus próprios status (tipos: não iniciado, a fazer, em andamento, pausa o SLA, concluído). O Radar de Talentos vira o espaço "Radar de Talentos" › pasta "Ajustes da reunião de 04/12" › lista "Atividades".
 - **Visões**: Lista (agrupável por status, responsável, prioridade, tag ou etapa), Quadro, Calendário (arrastar muda o prazo), Tabela (edição direta, ordenação, somas), Visão geral, Cronograma, SLA e Aceite. Filtros e **visões salvas**.
 - **Tarefas completas**: vários responsáveis, tags, campos personalizados (texto, número, dinheiro, data, lista suspensa, caixa, link), subtarefas, checklist, dependências (bloqueia concluir), anexos (até 4 MB), cronômetro e registro de tempo, recorrência.
@@ -17,6 +20,7 @@ Sistema de trabalho no estilo **ClickUp**, com servidor próprio e banco de dado
 - **Desfazer no servidor**: as últimas 60 mudanças podem ser desfeitas, por qualquer usuário.
 - **Paleta de comandos** (`Ctrl+K`): busca atividades, telas e ações. Atalhos: `N` nova atividade, `/` buscar, `Esc` fechar.
 - **Ata com tempos clicáveis**: cada `[mm:ss]` do relatório leva ao trecho da transcrição.
+- **Relatórios** (botão no topo de toda tela ou `Ctrl+K` › Relatórios): nível **Completo**, **Médio** ou **Resumo**; escopo (tudo, um espaço ou uma lista), período, responsável e conteúdo (todas, pendentes, concluídas, atrasadas). Gera **PDF** com a logo (capa e cabeçalho de cada página) e **Excel** com as planilhas já formatadas como tabela (filtro em cada coluna, cabeçalho congelado, datas filtráveis). Processa concluídas, pendentes, em andamento, aguardando, atrasadas, vencendo em 7 dias, cumprimento do SLA, por responsável, lista, etapa e tipo ITIL. Baixar, compartilhar (celular) ou **enviar por e-mail** com os anexos. Todo relatório tem a seção "Metodologia: gestão por SLA (ITIL)". Código em `client/src/report/`.
 - **Exportar CSV** da lista filtrada (abre no Excel) e **backup JSON** para baixar e importar.
 - Tema claro, escuro ou automático.
 
@@ -57,6 +61,7 @@ Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`
 | `server/src/app.js` | API REST em `/api` e eventos em tempo real em `/api/events`. |
 | `server/seed/` | Conteúdo inicial: atividades, ata e transcrição, extraídos do `../index.html`. |
 | `server/test/` | Testes (`node --test`), rodam em SQLite e em Postgres (PGlite). |
+| `client/src/report/` | Relatórios: `data.js` (processa as atividades e a metodologia SLA · ITIL), `pdf.js` (jsPDF, com a logo), `xlsx.js` (ExcelJS, tabelas com filtro), `ReportBox.jsx` (janela). PDF e Excel são carregados só quando usados. |
 | `client/src/` | React: `App.jsx` (layout, atalhos, paleta), `Drawer.jsx` (detalhe da atividade), `views/` (uma tela por arquivo). |
 | `scripts/extract-seed.mjs` | Gera `server/seed/` a partir do `../index.html` (`npm run seed:extract`). |
 
@@ -68,7 +73,7 @@ Para outras pessoas da rede acessarem, abra `http://<ip-do-seu-computador>:5518`
 
 ## API
 
-Rotas novas da versão 2 (além das abaixo): `/api/spaces`, `/api/folders`, `/api/lists`, `/api/tags`, `/api/fields`, `/api/views`, `/api/pages` (POST cria, PATCH edita, DELETE exclui); por tarefa: `PUT /assignees`, `PUT /tags`, `PUT /fields/:fid`, `POST|DELETE /deps`, `POST /attachments`, `POST /timer/start|stop`, `POST /time`; `GET /api/attachments/:id`; `POST /api/notifications/read`; pessoas: `POST|PATCH /api/users`, `POST /api/users/:id/invite`, `GET|POST /api/invite/:token`, `POST /api/me/password`; etapas por lista: `PATCH /api/lists/:lid/stages/:num`, `POST …/start`. Login também aceita `{email, password}`.
+Rotas novas da versão 2 (além das abaixo): `/api/spaces`, `/api/folders`, `/api/lists`, `/api/tags`, `/api/fields`, `/api/views`, `/api/pages` (POST cria, PATCH edita, DELETE exclui); por tarefa: `PUT /assignees`, `PUT /tags`, `PUT /fields/:fid`, `POST|DELETE /deps`, `POST /attachments`, `POST /timer/start|stop`, `POST /time`; `GET /api/attachments/:id`; `POST /api/notifications/read`; pessoas: `POST|PATCH /api/users`, `POST /api/users/:id/invite`, `GET|POST /api/invite/:token`, `POST /api/me/password`; relatório por e-mail: `POST /api/reports/email` `{to, subject, message, summary[], files:[{filename, content(base64)}]}` (membro ou admin; .pdf/.xlsx, até 3 MB); etapas por lista: `PATCH /api/lists/:lid/stages/:num`, `POST …/start`. Login também aceita `{email, password}`.
 
 | Método | Rota | O que faz |
 |---|---|---|

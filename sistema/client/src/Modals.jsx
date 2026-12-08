@@ -6,11 +6,12 @@ import { api } from './api.js';
 import I from './icons.jsx';
 import { ColorPick, Dot, PwInput } from './ui.jsx';
 import { listById, fieldsOf, pathOf, statusOfTask, COLORS, go } from './model.js';
+import ReportBox from './report/ReportBox.jsx';
 
 export function Modals({ modal, close, setModal }) {
   const box = useRef(null);
-  useEffect(() => { box.current?.querySelector('input:not([type=color]), textarea, button.pri')?.focus(); }, [modal.kind]);
-  const wide = modal.kind === 'list' || modal.kind === 'backup';
+  useEffect(() => { if (modal.kind !== 'report') box.current?.querySelector('input:not([type=color]), textarea, button.pri')?.focus(); }, [modal.kind]);
+  const wide = modal.kind === 'list' || modal.kind === 'backup' || modal.kind === 'report';
   return (
     <div className="modal" onMouseDown={e => e.target === e.currentTarget && close()}>
       <div className={'mbox ' + (wide ? 'wide' : '')} ref={box} role="dialog" aria-modal="true">
@@ -32,6 +33,7 @@ export function Modals({ modal, close, setModal }) {
         {modal.kind === 'email' && <EmailBox close={close} />}
         {modal.kind === 'request' && <RequestBox lid={modal.lid} close={close} />}
         {modal.kind === 'decide' && <DecideBox r={modal.r} accept={modal.accept} close={close} />}
+        {modal.kind === 'report' && <ReportBox scope={modal.scope} close={close} />}
       </div>
     </div>
   );
@@ -320,6 +322,7 @@ export function Palette({ close, open, newTask, setModal }) {
       { g: 'Ações', k: 'Nova tarefa', hint: 'N', icon: 'plus', run: () => newTask() },
       { g: 'Ações', k: 'Novo espaço', hint: '', icon: 'layers', run: () => setModal({ kind: 'space' }) },
       { g: 'Ações', k: 'Desfazer a última mudança', hint: '', icon: 'undo', run: undo },
+      { g: 'Ações', k: 'Relatórios (PDF e Excel)', hint: 'SLA · ITIL', icon: 'report', run: () => setModal({ kind: 'report' }) },
       { g: 'Ações', k: 'Caixa de entrada', hint: '', icon: 'inbox', run: () => go('inbox') },
       { g: 'Ações', k: 'Atividade da equipe', hint: '', icon: 'pulse', run: () => go('atividade') },
       { g: 'Ações', k: 'Pessoas e permissões', hint: '', icon: 'people', run: () => go('pessoas') },

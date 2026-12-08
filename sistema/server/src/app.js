@@ -1,7 +1,7 @@
 // API REST + tempo real.
 // Tempo real: SSE (/api/events) quando o servidor é um processo único; na Vercel (várias instâncias)
 // o navegador consulta /api/health a cada poucos segundos e recarrega quando a revisão muda.
-import { mailConfigured } from './mail.js';
+import { mailConfigured, sendMail, reportMail } from './mail.js';
 import express from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -228,6 +228,25 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     await store.updateUser(req.actor.id, body, who(req));
     await ok(res, store, { mail: mailConfigured() });
   }));
+  // Relatório (PDF/Excel gerado no navegador) enviado por e-mail como anexo.
+  api.post('/reports/email', h(async (req, res, store) => {
+    const b = req.body || {};
+    const to = [...new Set((Array.isArray(b.to) ? b.to : String(b.to || '').split(/[,;\s]+/)).map(x => String(x).trim()).filter(Boolean))];
+    if (!to.length) throw new HttpError(400, 'Informe pelo menos um e-mail.');
+    if (to.length > 10) throw new HttpError(400, 'No máximo 10 destinatários.');
+    const bad = to.find(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (bad) throw new HttpError(400, `E-mail inválido: ${bad}`);
+    const files = (Array.isArray(b.files) ? b.files : []).filter(f => f && /\.(pdf|xlsx)$/i.test(String(f.filename || '')) && typeof f.content === 'string');
+    if (!files.length) throw new HttpError(400, 'Nenhum arquivo para anexar.');
+    if (files.length > 2 || files.some(f => !/^[A-Za-z0-9+/=]+$/.test(f.content))) throw new HttpError(400, 'Anexo inválido.');
+    if (files.reduce((s, f) => s + f.content.length * 0.75, 0) > 3 * 1024 * 1024) throw new HttpError(400, 'Relatório grande demais para e-mail (máx. 3 MB). Baixe o arquivo e envie por outro meio.');
+    if (store.mailer === sendMail && !mailConfigured()) throw new HttpError(400, 'O envio de e-mail não está configurado no servidor (RESEND_API_KEY ou SMTP_URL).');
+    const files2 = files.map(f => ({ filename: String(f.filename).replace(/[^\w.\-]+/g, '_').slice(0, 120), content: f.content }));
+    try {
+      await store.mailer(reportMail({ to, subject: b.subject, message: b.message, summary: Array.isArray(b.summary) ? b.summary : [], files: files2, sender: who(req) }));
+    } catch (e) { throw new HttpError(502, 'Não foi possível enviar o e-mail: ' + e.message); }
+    res.json({ ok: true, sent: to.length });
+  }, M));
   api.post('/me/password', h(async (req, res, store) => {
     if (!req.actor.personal) throw new HttpError(400, 'Entre com a sua conta para trocar a senha.');
     const u = await store.db.get('SELECT pass_hash FROM users WHERE id = ?', [req.actor.id]);
