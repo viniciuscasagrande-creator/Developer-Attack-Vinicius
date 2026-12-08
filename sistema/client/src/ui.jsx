@@ -9,6 +9,19 @@ import {
   PRIOS, prioInfo, userById, tagById, tagsOfSpace, listOfTask, statusesOfTask, statusOfTask, dueT, isLateT, isDoneT, friendlyDay, initials, COLORS,
 } from './model.js';
 
+// ---------- campo de senha com "ver senha" ----------
+export function PwInput({ className = 'inp', ...rest }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="pw-wrap">
+      <input className={className} {...rest} type={show ? 'text' : 'password'} />
+      <button type="button" className="pw-eye" onClick={() => setShow(v => !v)} aria-label={show ? 'Ocultar senha' : 'Mostrar senha'} title={show ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={show}>
+        <I n={show ? 'eyeoff' : 'eye'} size={17} />
+      </button>
+    </span>
+  );
+}
+
 // ---------- popover ----------
 export function Pop({ anchor, onClose, children, width, align = 'left' }) {
   const ref = useRef(null);

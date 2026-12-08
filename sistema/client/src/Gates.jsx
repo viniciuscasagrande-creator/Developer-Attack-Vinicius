@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from './store.jsx';
 import { api } from './api.js';
-import { Avatar } from './ui.jsx';
+import { Avatar, PwInput } from './ui.jsx';
 import I from './icons.jsx';
 
 const Deco = () => <><img className="m-emblem" src="/brand/emblem.webp" alt="Developer-Attack-Vinicius" /><img className="deco tr" src="/brand/corner-tr.webp" alt="" /><img className="deco br" src="/brand/corner-br.webp" alt="" /></>;
@@ -60,7 +60,7 @@ export function LoginGate() {
             </label>
           )}
           <label className="fld"><span>{mode === 'me' ? 'Senha' : 'Senha da equipe'}</span>
-            <input className="inp" type="password" autoFocus={mode === 'team'} value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
+            <PwInput autoFocus={mode === 'team'} value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
           </label>
           {err && <p className="err">{err}</p>}
           <button className="btn pri" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
@@ -94,7 +94,7 @@ export function InviteGate({ token }) {
           <form onSubmit={submit}>
             <div><h2>Olá, {info.name}!</h2><p className="muted" style={{ margin: '6px 0 0' }}>Crie sua senha para entrar no <b>Developer-Attack-Vinicius</b> e acompanhar os projetos compartilhados com você.</p></div>
             <label className="fld"><span>E-mail</span><input className="inp" type="email" required value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" /></label>
-            <label className="fld"><span>Nova senha (mín. 8 caracteres)</span><input className="inp" type="password" required minLength={8} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" autoFocus /></label>
+            <label className="fld"><span>Nova senha (mín. 8 caracteres)</span><PwInput required minLength={8} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" autoFocus /></label>
             {err && <p className="err">{err}</p>}
             <button className="btn pri" disabled={busy}>{busy ? 'Criando…' : 'Criar conta e entrar'}</button>
           </form>

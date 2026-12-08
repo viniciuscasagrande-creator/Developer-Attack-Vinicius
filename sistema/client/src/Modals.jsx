@@ -4,7 +4,7 @@ import { STATUS_TYPES } from '@shared/domain.js';
 import { useApp } from './store.jsx';
 import { api } from './api.js';
 import I from './icons.jsx';
-import { ColorPick, Dot } from './ui.jsx';
+import { ColorPick, Dot, PwInput } from './ui.jsx';
 import { listById, fieldsOf, pathOf, statusOfTask, COLORS, go } from './model.js';
 
 export function Modals({ modal, close, setModal }) {
@@ -275,8 +275,8 @@ function PasswordBox({ close }) {
   return (
     <form onSubmit={async e => { e.preventDefault(); try { await act(() => api.changePassword({ current: cur, password: pw }), 'Senha alterada', { undoable: false, rethrow: true }); close(); } catch { /* aviso já mostrado */ } }} className="mgrid">
       <h3>Trocar minha senha</h3>
-      <label className="fld"><span>Senha atual</span><input className="inp" type="password" value={cur} onChange={e => setCur(e.target.value)} autoComplete="current-password" /></label>
-      <label className="fld"><span>Nova senha (mín. 8)</span><input className="inp" type="password" minLength={8} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></label>
+      <label className="fld"><span>Senha atual</span><PwInput value={cur} onChange={e => setCur(e.target.value)} autoComplete="current-password" /></label>
+      <label className="fld"><span>Nova senha (mín. 8)</span><PwInput minLength={8} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></label>
       <div className="mrow"><button type="button" className="btn" onClick={close}>Cancelar</button><button className="btn pri" disabled={pw.length < 8 || !cur}>Salvar</button></div>
     </form>
   );

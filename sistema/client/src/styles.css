@@ -856,3 +856,11 @@ button.prow:hover .lab { color: var(--accent-ink); }
   .dc-tr > .note { display: none; }
   .dc-card .card-h { flex-wrap: wrap; }
 }
+
+/* ===== campo de senha com "ver senha" ===== */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap .inp { width: 100%; padding-right: 44px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--ink-3, #8a93a6); border-radius: 8px; cursor: pointer; }
+.pw-eye:hover { color: var(--ink, #fff); background: rgba(127,127,127,.12); }
+.pw-eye:focus-visible { outline: 2px solid var(--acc, #3d8bff); outline-offset: 1px; }
