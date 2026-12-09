@@ -64,6 +64,19 @@ function summarySheet(wb, rep, logo) {
     ws.mergeCells(`B${r}:G${r}`); c.alignment = { horizontal: 'left' };
     r++;
   }
+  if (rep.message) { // observações digitadas na janela de relatórios
+    r++;
+    const t = put('A' + r, 'Observações', { bold: true, size: 12, color: { argb: INK } });
+    t.border = { bottom: { style: 'medium', color: { argb: BLUE } } };
+    r++;
+    for (const par of rep.message.replace(/\r/g, '').split('\n')) {
+      const c = put('A' + r, par);
+      ws.mergeCells(`A${r}:G${r}`);
+      c.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
+      ws.getRow(r).height = Math.max(15, Math.ceil(par.length / 110) * 15);
+      r++;
+    }
+  }
 
   const k = rep.kpi;
   r = block(ws, r + 1, 'Indicadores', ['Indicador', 'Valor'], [

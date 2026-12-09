@@ -38,6 +38,17 @@ export async function reportPdf(rep) {
   });
   y += 14;
 
+  // ---------- observações (mensagem digitada na janela de relatórios) ----------
+  if (rep.message) {
+    y = section(doc, 'Observações', y);
+    doc.setFontSize(9).setTextColor(...INK).setFont('helvetica', 'normal');
+    for (const par of safe(rep.message).replace(/\r/g, '').split('\n')) {
+      if (!par.trim()) { y += 2.5; continue; }
+      for (const ln of doc.splitTextToSize(par, CW - 4)) { y = ensure(doc, y, 5); doc.text(ln, M + 3.5, y); y += 4.3; }
+    }
+    y += 4;
+  }
+
   // ---------- indicadores ----------
   const k = rep.kpi;
   y = section(doc, 'Indicadores', y);
