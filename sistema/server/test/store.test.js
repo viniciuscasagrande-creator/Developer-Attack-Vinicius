@@ -430,6 +430,48 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('importar documento: cria tarefas com ITIL, tags e checklist, sem duplicar', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const adm = { 'x-user': encodeURIComponent('Vinícius') };
+      const body = {
+        source: 'Relatorio.docx', new_list: { space_id: 1, name: 'Análise 08/12' },
+        tasks: [
+          { key: 'RT-01', t: 'RT-01 · Spotify sem registro', d: '**Ocorrência.** Não localizado', tipo: 'Incidente', priority: 'P2', section: 'Coleta', checklist: ['Exibe o dado correto', 'Informa a falha'] },
+          { key: 'RT-07', t: 'RT-07 · Botão Monitorar', tipo: 'Incidente', priority: 'P1', due: '2026-12-10', section: 'Navegação' },
+          { key: 'RT-09', t: 'RT-09 · Seguidores por rede', tipo: 'Requisição de mudança', priority: 'P3', section: 'Navegação' },
+        ],
+      };
+      const r = await (await fetch(`${base}/import/tasks`, json('POST', body, adm))).json();
+      assert.equal(r.created.length, 3);
+      const S = await (await fetch(`${base}/state`, { headers: adm })).json();
+      const l = S.lists.find(x => x.id === r.list_id);
+      assert.equal(l.name, 'Análise 08/12');
+      assert.equal(l.settings.sla, true); // lista nova já nasce com SLA ITIL
+      const t1 = S.tasks.find(t => t.id === r.created[0].id), t7 = S.tasks.find(t => t.id === r.created[1].id);
+      assert.equal(t1.tipo, 'Incidente');
+      assert.equal(prio(t7), 'P1');
+      assert.equal(t7.due, '2026-12-10');
+      assert.deepEqual(t1.sub.map(x => x.t), ['Exibe o dado correto', 'Informa a falha']);
+      const nav = S.tags.find(g => g.name === 'Navegação' && g.space_id === 1);
+      assert.ok(nav && t7.tags.includes(nav.id) && S.tasks.find(t => t.id === r.created[2].id).tags.includes(nav.id));
+      assert.ok(t1.openedAt, 'relógio do SLA começa ao entrar em "A fazer"');
+      // De novo: não duplica.
+      const r2 = await (await fetch(`${base}/import/tasks`, json('POST', { ...body, new_list: undefined, list_id: r.list_id }, adm))).json();
+      assert.equal(r2.created.length, 0);
+      assert.equal(r2.skipped, 3);
+      // Uma importação = um desfazer.
+      await fetch(`${base}/undo`, json('POST', {}, adm));
+      await fetch(`${base}/undo`, json('POST', {}, adm));
+      const S2 = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(S2.tasks.filter(t => t.list_id === r.list_id).length, 0);
+      await fetch(`${base}/users`, json('POST', { name: 'Vera', role: 'viewer', email: 'vera@x.com' }, adm));
+      assert.equal((await fetch(`${base}/import/tasks`, json('POST', body, { 'x-user': 'Vera' }))).status, 403);
+    } finally { server.close(); }
+  });
+
   test('convidado só vê os projetos liberados', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));

@@ -228,6 +228,13 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     await store.updateUser(req.actor.id, body, who(req));
     await ok(res, store, { mail: mailConfigured() });
   }));
+  // Documento (Word, PDF, Excel, texto) lido no navegador e transformado em tarefas.
+  api.post('/import/tasks', h(async (req, res, store) => {
+    const b = req.body || {};
+    if (b.list_id) await store.assertSpace(req.actor, (await store.list(+b.list_id)).space_id);
+    if (b.new_list?.space_id) await store.assertSpace(req.actor, +b.new_list.space_id);
+    await ok(res, store, await store.importTasks(b, who(req)));
+  }, M));
   // Relatório (PDF/Excel gerado no navegador) enviado por e-mail como anexo.
   api.post('/reports/email', h(async (req, res, store) => {
     const b = req.body || {};

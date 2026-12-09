@@ -16,6 +16,7 @@ const MAX_FILE = 4 * 1024 * 1024;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
+const TAG_COLORS = ['#1d7bff', '#19b46a', '#e0a020', '#7a3cf0', '#d92d4a', '#0aa5a5', '#c2338a', '#5d6370'];
 const VIEW_KINDS = ['lista', 'quadro', 'calendario', 'tabela', 'cronograma'];
 
 export class HttpError extends Error {
@@ -319,6 +320,58 @@ export class Store {
       created++;
     }
     return { total: tasks.length, created, skipped, list_id: listId };
+  }
+
+  /**
+   * Importa tarefas extraídas de um documento (Word, PDF, Excel, texto) numa única mudança (um "desfazer").
+   * body: { list_id } ou { new_list: { space_id, name } } (lista nova com SLA ITIL), source (nome do arquivo),
+   * tasks: [{ key, t, d, tipo, priority, due, section, checklist: [] }]. Não duplica: (arquivo + chave) fica em external_links.
+   */
+  async importTasks(body, author) {
+    const items = (Array.isArray(body.tasks) ? body.tasks : []).slice(0, 300).filter(x => str(x?.t, 300));
+    if (!items.length) throw bad('Nenhuma tarefa para importar.');
+    const source = str(body.source, 200) || 'documento';
+    let listId = int(body.list_id);
+    if (!listId && body.new_list) listId = await this.createList({ ...body.new_list, template: 'radar' }, author);
+    const list = await this.list(listId);
+    const statuses = statusesOf(list);
+    const status = (statuses.find(s => s.type === 'open') || statuses[0]).k;
+    const me = await this.userByName(author);
+    const cfg = await this.cfg();
+    const out = [];
+    let skipped = 0;
+    await this.mutate(`Importação: ${items.length} tarefa(s) de "${source}"`, author, async q => {
+      const tags = new Map((await q.all('SELECT id, name FROM tags WHERE space_id = ?', [list.space_id])).map(g => [g.name.toLowerCase(), g.id]));
+      const now = Date.now();
+      let pos = 0;
+      for (const x of items) {
+        const ext = `${source}#${str(x.key || x.t, 160)}`.slice(0, 200);
+        if (await q.get("SELECT task_id FROM external_links WHERE source = 'doc-import' AND external_id = ?", [ext])) { skipped++; continue; }
+        const id = await this.nextTaskId(q);
+        const [imp, urg] = PRIO_IMPURG[x.priority] || [2, 2];
+        const t = { tipo: TIPOS.includes(x.tipo) ? x.tipo : 'Requisição de serviço', status: 'backlog', openedAt: null, respondedAt: null, resolvedAt: null, pauseStart: null, pausedMs: 0 };
+        applyStatus(t, status, cfg, now, list);
+        await q.run(`INSERT INTO tasks (id, list_id, parent_id, tipo, imp, urg, etapa, t, d, ref, status, start_date, due, opened_at, responded_at, resolved_at, pause_start,
+          paused_ms, pos, created_at, creator) VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?, '', ?, '', ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(pos), 0) + 1 FROM tasks), ?, ?)`, [
+          id, listId, t.tipo, imp, urg, str(x.t, 300), String(x.d || '').slice(0, 20000), t.status, DAY.test(x.due || '') ? x.due : '',
+          n(t.openedAt), n(t.respondedAt), n(t.resolvedAt), n(t.pauseStart), now + pos++, n(author)]);
+        if (me) await q.run('INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)', [id, me.id]);
+        const sec = str(x.section, 40);
+        if (sec) {
+          let gid = tags.get(sec.toLowerCase());
+          if (!gid) { gid = (await q.get('INSERT INTO tags (space_id, name, color) VALUES (?, ?, ?) RETURNING id', [list.space_id, sec, TAG_COLORS[tags.size % TAG_COLORS.length]])).id; tags.set(sec.toLowerCase(), gid); }
+          await q.run('INSERT INTO task_tags (task_id, tag_id) VALUES (?, ?)', [id, gid]);
+        }
+        let cp = 0;
+        for (const it of Array.isArray(x.checklist) ? x.checklist.slice(0, 100) : []) {
+          const txt = str(it, 300); if (txt) await q.run('INSERT INTO subtasks (task_id, t, ok, pos) VALUES (?, ?, 0, ?)', [id, txt, cp++]);
+        }
+        await q.run('INSERT INTO external_links (source, external_id, task_id, created_at) VALUES (?, ?, ?, ?)', ['doc-import', ext, id, now]);
+        await this.log(q, id, `Importada de "${source}"`, author, now);
+        out.push({ key: x.key || null, id });
+      }
+    }, { kind: 'create' });
+    return { list_id: listId, created: out, skipped };
   }
 
   // ======================= acesso por projeto =======================

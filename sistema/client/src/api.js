@@ -49,6 +49,7 @@ export const api = {
   addDep: (id, dep) => call('POST', `/tasks/${e(id)}/deps`, { depends_on: dep }),
   removeDep: (id, dep) => call('DELETE', `/tasks/${e(id)}/deps/${e(dep)}`),
   addAttachment: (id, b) => call('POST', `/tasks/${e(id)}/attachments`, b),
+  importTasks: b => call('POST', '/import/tasks', b),
   deleteAttachment: aid => call('DELETE', '/attachments/' + aid),
   startTimer: id => call('POST', `/tasks/${e(id)}/timer/start`),
   stopTimer: id => call('POST', `/tasks/${e(id)}/timer/stop`),
