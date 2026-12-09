@@ -883,3 +883,21 @@ button.prow:hover .lab { color: var(--accent-ink); }
 .rep-mail { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 14px 14px; display: grid; gap: 10px; margin: 0; }
 .rep-mail legend { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 6px; display: inline-flex; gap: 6px; align-items: center; }
 @media (max-width: 900px) { .rep-levels { grid-template-columns: 1fr; } .hide-sm { display: none; } }
+
+/* Importar documento → tarefas */
+.imp-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #1d7bff, #19b46a); }
+.imp-drop { border: 2px dashed var(--line); border-radius: var(--r-lg); padding: 34px 20px; display: grid; gap: 8px; justify-items: center; text-align: center; cursor: pointer; color: var(--muted); transition: border-color .15s, background .15s; }
+.imp-drop b { color: var(--ink); font-size: 15px; }
+.imp-drop:hover, .imp-drop.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.imp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.imp-list { max-height: min(46vh, 440px); overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.imp-row { display: grid; grid-template-columns: 22px minmax(180px, 1fr) 170px 118px 136px 30px; gap: 6px; align-items: center; padding: 6px 8px; }
+.imp-row .inp { height: 30px; font-size: 13px; padding: 0 8px; }
+.imp-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+.imp-th { position: sticky; top: 0; background: var(--sunken); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); z-index: 1; }
+.imp-item { border-top: 1px solid var(--line); }
+.imp-item.off { opacity: .55; }
+.imp-meta { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 8px 8px 36px; }
+.imp-meta .chip { font-size: 11px; display: inline-flex; gap: 4px; align-items: center; }
+.imp-desc { margin: 0 8px 10px 36px; padding: 10px 12px; background: var(--sunken); border-radius: var(--r); font: 12px/1.5 inherit; font-family: inherit; white-space: pre-wrap; max-height: 260px; overflow: auto; }
+@media (max-width: 900px) { .imp-row { grid-template-columns: 22px 1fr 30px; } .imp-row select, .imp-row input[type=date] { display: none; } .imp-th span:nth-child(n+3) { display: none; } }

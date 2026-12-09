@@ -285,6 +285,7 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
         <div className="crumbs">{crumbs}</div>
         <div className="actions">
           {actions}
+          {!guest && <button className="btn sm" onClick={() => setModal({ kind: 'import', lid: route.kind === 'l' ? +route.a : null })} title="Importar documento (Word, PDF, Excel, CSV, texto) e transformar em tarefas"><I n="upload" size={15} /><span className="hide-sm">Importar</span></button>}
           <button className="btn sm" onClick={() => setModal({ kind: 'report', scope: route.kind === 'l' ? 'l:' + route.a : route.kind === 's' ? 's:' + route.a : 'all' })} title="Gerar relatório em PDF ou Excel (gestão por SLA · ITIL)"><I n="report" size={15} /><span className="hide-sm">Relatórios</span></button>
           <Bell open={open} />
           {!guest && <button className="btn sm ghost" onClick={undo} title="Desfazer a última mudança"><I n="undo" size={15} />Desfazer</button>}

@@ -151,3 +151,32 @@ export function msgNaila(S) {
     `Checklist de aceite: ${S.ac.filter(x => x.ok).length} de ${S.ac.length} aprovados.\n` +
     `Próxima etapa: ${next && next.id < OUT_OF_SCOPE ? next.n : '—'}.`;
 }
+
+// ---------- Importação de documentos: sugere tipo ITIL e prioridade a partir do texto ----------
+const ITIL_RULES = [
+  ['Incidente', /inoperante|n[ãa]o funciona|n[ãa]o abre|n[ãa]o carrega|falh[ao]u?\b|\berro\b|quebrad|\bbug\b|travad|fora do ar|n[ãa]o localizad|diverg|incorret|errad|zerad|incomplet|inconsist|sem registro/gi],
+  ['Problema', /instabilidade|inst[áa]vel|recorrente|intermit|causa raiz|investigar|rastrear|origem d[oa]s? dados|regra de consolida/gi],
+  ['Requisição de mudança', /incluir|adicionar|acrescentar|retirar|remover|remo[çc][ãa]o|alterar|mudar|criar|implementar|exibir|mostrar|nova funcionalidade|solicita[çc][ãa]o|ajustar/gi],
+  ['Requisição de serviço', /verificar|conferir|confirmar|acesso|d[úu]vida|esclarecer|documentar|relat[óo]rio|validar|levantar/gi],
+];
+const count = (re, s) => (s.match(re) || []).length;
+
+/** Tipo ITIL e prioridade (P1–P4) sugeridos para uma tarefa vinda de um documento. O título pesa 3x. */
+export function suggestItil(title = '', body = '') {
+  const t = String(title).toLowerCase(), b = String(body).toLowerCase();
+  let tipo = 'Requisição de serviço', best = 0;
+  for (const [k, re] of ITIL_RULES) {
+    const sc = count(re, t) * 3 + count(re, b);
+    if (sc > best) { best = sc; tipo = k; }
+  }
+  const all = t + ' ' + b;
+  const explicit = all.match(/prioridade\s*[:\-]?\s*(cr[íi]tica|urgente|alta|m[ée]dia|normal|baixa|p[1-4])/);
+  let priority;
+  if (explicit) {
+    const v = explicit[1];
+    priority = /cr[íi]tica|urgente|p1/.test(v) ? 'P1' : /alta|p2/.test(v) ? 'P2' : /baixa|p4/.test(v) ? 'P4' : 'P3';
+  } else if (/cr[íi]tic|urgente|bloquea|inoperante|parad[oa]|fora do ar/.test(all)) priority = 'P1';
+  else if (/quando poss[íi]vel|melhoria futura|baixa prioridade|cosm[ée]tic/.test(all)) priority = 'P4';
+  else priority = tipo === 'Incidente' || tipo === 'Problema' ? 'P2' : 'P3';
+  return { tipo, priority };
+}
