@@ -31,7 +31,7 @@ export default function ReportBox({ scope: scope0, close }) {
 
   const make = async kind => {
     const r = buildReport(S, o); // hora exata da geração
-    r.message = msg.trim().slice(0, 8000); // observações: saem no PDF, no Excel e no e-mail
+    r.message = msg.trim().slice(0, 20000); // observações: saem no PDF, no Excel e no e-mail
     if (kind === 'pdf') { const { reportPdf } = await import('./pdf.js'); return { blob: await reportPdf(r), name: fileBase(r, 'pdf'), type: 'application/pdf', rep: r }; }
     const { reportXlsx } = await import('./xlsx.js');
     return { blob: await reportXlsx(r), name: fileBase(r, 'xlsx'), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', rep: r };
@@ -131,7 +131,7 @@ export default function ReportBox({ scope: scope0, close }) {
         <fieldset className="rep-mail">
           <legend><I n="send" size={13} /> Enviar por e-mail</legend>
           <label className="fld"><span>Para (separe por vírgula)</span><input className="inp" type="text" inputMode="email" value={to} onChange={e => setTo(e.target.value)} placeholder="naila@empresa.com.br, outra@empresa.com.br" /></label>
-          <label className="fld"><span>Mensagem / observações (opcional) · sai no e-mail e dentro do PDF e do Excel</span><textarea className="inp" rows={3} maxLength={8000} value={msg} onChange={e => setMsg(e.target.value)} placeholder="Segue o relatório das atividades da semana." /></label>
+          <label className="fld"><span>Mensagem / observações (opcional) · sai no e-mail e dentro do PDF e do Excel; aceita Markdown (títulos, listas, tabelas)</span><textarea className="inp" rows={4} maxLength={20000} value={msg} onChange={e => setMsg(e.target.value)} placeholder="Segue o relatório das atividades da semana." /></label>
           <div className="row-gap" style={{ justifyContent: 'space-between' }}>
             <span className="row-gap" style={{ gap: 14 }}>
               <span className="note">Anexar:</span>
