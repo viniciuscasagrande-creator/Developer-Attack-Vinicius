@@ -3,12 +3,13 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { logoDataUrl, fmtMs } from './data.js';
+import { parseRichText } from '@shared/richtext.js';
 
 const BLUE = [29, 123, 255], GREEN = [25, 180, 106], INK = [29, 31, 36], MUTED = [107, 112, 128], LINE = [228, 230, 235], SOFT = [246, 247, 249];
 const M = 14; // margem (mm)
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 // As fontes padrão do PDF só têm Latin-1: troca o que estiver fora.
-const safe = s => String(s ?? '').replace(/[—–]/g, '-').replace(/→/g, '->').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...')
+const safe = s => String(s ?? '').replace(/[—–]/g, '-').replace(/→/g, '->').replace(/[−‑]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/≈/g, '~').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...')
   .replace(/[^\x00-\xFF]/g, '');
 
 export async function reportPdf(rep) {
@@ -38,14 +39,44 @@ export async function reportPdf(rep) {
   });
   y += 14;
 
-  // ---------- observações (mensagem digitada na janela de relatórios) ----------
+  const tbl = (head, body, opt = {}) => {
+    autoTable(doc, {
+      startY: y, head: [head.map(safe)], body: body.map(r => r.map(c => safe(c))), margin: { left: M, right: M, top: 24, bottom: 16 },
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, textColor: INK, lineColor: LINE, lineWidth: 0.1, overflow: 'linebreak' },
+      headStyles: { fillColor: [24, 32, 52], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+      alternateRowStyles: { fillColor: SOFT },
+      ...opt,
+    });
+    y = doc.lastAutoTable.finalY + 6;
+  };
+  const sub = (title, need = 22) => { y = ensure(doc, y, need); y = section(doc, title, y); };
+
+  // ---------- observações (mensagem da janela de relatórios; aceita Markdown simples) ----------
   if (rep.message) {
     y = section(doc, 'Observações', y);
-    doc.setFontSize(9).setTextColor(...INK).setFont('helvetica', 'normal');
-    for (const par of safe(rep.message).replace(/\r/g, '').split('\n')) {
-      if (!par.trim()) { y += 2.5; continue; }
-      for (const ln of doc.splitTextToSize(par, CW - 4)) { y = ensure(doc, y, 5); doc.text(ln, M + 3.5, y); y += 4.3; }
+    for (const bk of parseRichText(rep.message)) {
+      if (bk.type === 'gap') { y += 2; continue; }
+      if (bk.type === 'hr') { y = ensure(doc, y, 4); doc.setDrawColor(...LINE).setLineWidth(0.3).line(M, y - 1, M + CW, y - 1); y += 3; continue; }
+      if (bk.type === 'table') {
+        y = ensure(doc, y, 16);
+        tbl(bk.head, bk.rows, {
+          styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.3, textColor: INK, lineColor: LINE, lineWidth: 0.1, overflow: 'linebreak' },
+          headStyles: { fillColor: [24, 32, 52], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+        });
+        continue;
+      }
+      const h = bk.type === 'h', li = bk.type === 'li';
+      const size = h ? (bk.level <= 1 ? 11 : bk.level === 2 ? 10 : 9.5) : 8.8;
+      const x = M + 1 + (li ? 4 + bk.depth * 4 : 0), lh = size * 0.45;
+      doc.setFontSize(size).setTextColor(...INK).setFont('helvetica', h ? 'bold' : 'normal');
+      const parts = doc.splitTextToSize(safe(bk.text), M + CW - x);
+      if (h) y += 1.5;
+      y = ensure(doc, y, parts.length * lh + 2);
+      if (li) doc.text(bk.n ? bk.n + '.' : '-', x - 3.5, y);
+      doc.text(parts, x, y);
+      y += parts.length * lh + (h ? 1.5 : 1);
     }
+    doc.setFont('helvetica', 'normal');
     y += 4;
   }
 
@@ -86,18 +117,6 @@ export async function reportPdf(rep) {
   }
 
   // ---------- análises (médio e completo) ----------
-  const tbl = (head, body, opt = {}) => {
-    autoTable(doc, {
-      startY: y, head: [head.map(safe)], body: body.map(r => r.map(c => safe(c))), margin: { left: M, right: M, top: 24, bottom: 16 },
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, textColor: INK, lineColor: LINE, lineWidth: 0.1, overflow: 'linebreak' },
-      headStyles: { fillColor: [24, 32, 52], textColor: 255, fontStyle: 'bold', fontSize: 8 },
-      alternateRowStyles: { fillColor: SOFT },
-      ...opt,
-    });
-    y = doc.lastAutoTable.finalY + 6;
-  };
-  const sub = (title, need = 22) => { y = ensure(doc, y, need); y = section(doc, title, y); };
-
   if (rep.level !== 'summary') {
     if (rep.people.length) {
       sub('Por responsável');

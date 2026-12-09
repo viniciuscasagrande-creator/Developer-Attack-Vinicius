@@ -1,6 +1,7 @@
 // Envio de e-mail das notificações.
 // Usa Resend (RESEND_API_KEY) ou SMTP (SMTP_URL, ex.: smtps://usuario:senha@smtp.gmail.com:465).
 // Sem nenhum dos dois, não envia nada (as notificações continuam no sistema).
+import { richTextHtml } from '../../shared/richtext.js';
 const APP_URL = () => (process.env.APP_URL || 'https://developer-attack-vinicius.vercel.app').replace(/\/$/, '');
 const FROM = () => process.env.MAIL_FROM || 'Developer Attack <onboarding@resend.dev>';
 
@@ -70,7 +71,7 @@ export function reportMail({ to, subject, message, summary = [], files, sender }
   <div style="border:1px solid #e4e6eb;border-radius:12px;padding:18px">
     <div style="font-size:12px;color:#1d7bff;font-weight:700;text-transform:uppercase;letter-spacing:.04em">Relatório de atividades</div>
     <div style="font-size:16px;font-weight:700;margin:6px 0 12px">${esc(subj)}</div>
-    ${message ? `<div style="font-size:14px;line-height:1.5;margin-bottom:12px;white-space:pre-wrap">${esc(String(message).slice(0, 8000))}</div>` : ''}
+    ${message ? `<div style="font-size:14px;line-height:1.5;margin-bottom:12px">${richTextHtml(String(message).slice(0, 20000))}</div>` : ''}
     ${lines.length ? `<ul style="font-size:13px;line-height:1.6;padding-left:18px;margin:0 0 12px">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
     <div style="font-size:13px;color:#6b7080">Em anexo: ${files.map(f => esc(f.filename)).join(', ')}</div>
   </div>

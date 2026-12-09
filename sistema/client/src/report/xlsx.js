@@ -3,6 +3,7 @@
 // A planilha "SLA e ITIL" registra a metodologia em todo arquivo.
 import ExcelJS from 'exceljs';
 import { logoDataUrl, fmtMs, SIT } from './data.js';
+import { parseRichText } from '@shared/richtext.js';
 
 const BLUE = 'FF1D7BFF', GREEN = 'FF19B46A', INK = 'FF1D1F24', MUTED = 'FF6B7080', HEAD = 'FF182034';
 const argb = h => 'FF' + h.replace('#', '').toUpperCase();
@@ -21,6 +22,7 @@ export async function reportXlsx(rep) {
   const logo = wb.addImage({ base64: await logoDataUrl(), extension: 'png' });
 
   summarySheet(wb, rep, logo);
+  if (rep.message) notesSheet(wb, rep);
   activitiesSheet(wb, rep);
   if (rep.level !== 'summary' && rep.people.length) {
     tableSheet(wb, 'Por responsável', 'Responsaveis', [
@@ -64,18 +66,12 @@ function summarySheet(wb, rep, logo) {
     ws.mergeCells(`B${r}:G${r}`); c.alignment = { horizontal: 'left' };
     r++;
   }
-  if (rep.message) { // observações digitadas na janela de relatórios
+  if (rep.message) {
+    put('A' + r, 'Observações', { color: { argb: MUTED } });
+    const c = put('B' + r, 'Veja a planilha "Observações"', { bold: true, color: { argb: BLUE }, underline: true });
+    c.value = { text: 'Veja a planilha "Observações"', hyperlink: "#'Observações'!A1" };
+    ws.mergeCells(`B${r}:G${r}`);
     r++;
-    const t = put('A' + r, 'Observações', { bold: true, size: 12, color: { argb: INK } });
-    t.border = { bottom: { style: 'medium', color: { argb: BLUE } } };
-    r++;
-    for (const par of rep.message.replace(/\r/g, '').split('\n')) {
-      const c = put('A' + r, par);
-      ws.mergeCells(`A${r}:G${r}`);
-      c.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
-      ws.getRow(r).height = Math.max(15, Math.ceil(par.length / 110) * 15);
-      r++;
-    }
   }
 
   const k = rep.kpi;
@@ -103,6 +99,63 @@ function summarySheet(wb, rep, logo) {
   if (rep.stages.length) r = block(ws, r, 'Etapas do cronograma', ['Etapa', 'Total', 'Concluídas', 'Em aberto', 'Atrasadas'], rep.stages.map(s => [s.name, s.total, s.done, s.open, s.late]));
   put('A' + (r + 1), 'Este sistema trabalha sobre SLA e ITIL. Veja a planilha "SLA e ITIL". Use os filtros da planilha "Atividades" para recortar por situação, prazo, responsável e SLA.', { italic: true, size: 9, color: { argb: MUTED } });
   ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } };
+  ws.headerFooter.oddFooter = '&LGestão por SLA (ITIL) · Developer-Attack-Vinicius&RPágina &P de &N';
+}
+
+/** Observações digitadas na janela (Markdown simples): títulos, listas e tabelas de verdade. */
+function notesSheet(wb, rep) {
+  const blocks = parseRichText(rep.message);
+  const ncol = Math.max(6, ...blocks.filter(b => b.type === 'table').map(b => b.head.length));
+  const ws = wb.addWorksheet('Observações', { views: [{ showGridLines: false }], properties: { tabColor: { argb: GREEN } } });
+  const widths = [14, 30, 40, 48, 14, 14, 14, 14].slice(0, ncol);
+  while (widths.length < ncol) widths.push(16);
+  ws.columns = widths.map(width => ({ width }));
+  const total = widths.reduce((s, w) => s + w, 0);
+  const last = String.fromCharCode(64 + ncol);
+  const t = ws.getCell('A1');
+  t.value = 'Observações'; t.font = { bold: true, size: 14, color: { argb: INK } };
+  ws.getCell('A2').value = `${rep.title} · ${rep.scope} · gestão por SLA (ITIL)`;
+  ws.getCell('A2').font = { size: 9, color: { argb: MUTED } };
+  let r = 4, blank = true;
+  const line = (text, font = {}, indent = 0) => {
+    const c = ws.getCell('A' + r);
+    c.value = text; c.font = { name: 'Calibri', ...font };
+    c.alignment = { wrapText: true, vertical: 'top', horizontal: 'left', indent };
+    ws.mergeCells(`A${r}:${last}${r}`);
+    ws.getRow(r).height = Math.max(15, Math.ceil(String(text).length / (total * 1.1)) * 15);
+    r++;
+  };
+  for (const b of blocks) {
+    if (b.type === 'gap' || b.type === 'hr') { if (!blank) { r++; blank = true; } continue; }
+    blank = false;
+    if (b.type === 'h') { line(b.text, { bold: true, size: b.level <= 1 ? 13 : 12, color: { argb: INK } }); continue; }
+    if (b.type === 'li') { line(`${b.n ? b.n + '.' : '•'} ${b.text}`, {}, 1 + b.depth); continue; }
+    if (b.type === 'p') { line(b.text); continue; }
+    // tabela
+    const hr = ws.getRow(r);
+    b.head.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h; c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD } };
+      c.alignment = { wrapText: true, vertical: 'middle' };
+    });
+    r++;
+    for (const row of b.rows) {
+      const x = ws.getRow(r);
+      let tallest = 1;
+      row.forEach((v, i) => {
+        const c = x.getCell(i + 1);
+        c.value = v; c.alignment = { wrapText: true, vertical: 'top' };
+        c.border = { bottom: { style: 'thin', color: { argb: 'FFE4E6EB' } } };
+        if (i === 0) c.font = { bold: true };
+        tallest = Math.max(tallest, Math.ceil(String(v).length / (widths[i] * 1.1)));
+      });
+      x.height = Math.max(15, tallest * 15);
+      r++;
+    }
+    r++; blank = true;
+  }
+  ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   ws.headerFooter.oddFooter = '&LGestão por SLA (ITIL) · Developer-Attack-Vinicius&RPágina &P de &N';
 }
 
