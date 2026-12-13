@@ -411,6 +411,7 @@ function ReportsNav({ route, S, guest, openActivity }) {
       <div className="rp-nav-h">Relatórios</div>
       <a className={'nitem' + on((route.kind === 'relatorios' && !route.a) || (cur && !cur.template))} href="#/relatorios"><I n="report" />Relatórios de projeto{reps.length > 0 && <span className="cnt">{reps.length}</span>}</a>
       {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'novo')} href="#/relatorios/novo"><I n="plus" />Novo relatório</a>}
+      {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'colar')} href="#/relatorios/colar"><I n="copy" />Colar texto</a>}
       {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'importar')} href="#/relatorios/importar"><I n="upload" />Importar arquivo</a>}
       {!guest && <a className={'nitem sub' + on((route.kind === 'relatorios' && route.a === 'modelos') || cur?.template)} href="#/relatorios/modelos"><I n="files" />Modelos salvos{tpls.length > 0 && <span className="cnt">{tpls.length}</span>}</a>}
       {recent.map(r => (

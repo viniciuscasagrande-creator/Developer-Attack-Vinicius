@@ -9,7 +9,7 @@ import I from '../icons.jsx';
 import { Empty, MoreMenu } from '../ui.jsx';
 import { go, timeAgo } from '../model.js';
 import { PRIO_HEX } from './common.js';
-import { ACCEPT, readReportFile } from './io.js';
+import { ACCEPT, readReportFile, readPastedText } from './io.js';
 
 const KEY = 'dav-rp-filters';
 
@@ -19,7 +19,7 @@ export default function ReportsPage({ view, guest, confirm }) {
   const set = p => setF(x => { const n = { ...x, ...p }; localStorage.setItem(KEY, JSON.stringify({ ...n, q: '' })); return n; });
   // A aba e as janelas vêm do menu lateral (rota): #/relatorios, #/relatorios/modelos, #/relatorios/novo, #/relatorios/importar.
   const tab = view === 'modelos' && !guest ? 'templates' : 'reports';
-  const dlg = guest ? null : view === 'novo' ? 'new' : view === 'importar' ? 'import' : null;
+  const dlg = guest ? null : view === 'novo' ? 'new' : view === 'importar' || view === 'colar' ? 'import' : null;
   const setDlg = k => go(k === 'new' ? 'relatorios/novo' : k === 'import' ? 'relatorios/importar' : tab === 'templates' ? 'relatorios/modelos' : 'relatorios');
   const all = S.reports || [];
   const reports = all.filter(r => !r.template), templates = all.filter(r => r.template);
@@ -50,6 +50,7 @@ export default function ReportsPage({ view, guest, confirm }) {
             <p className="note">{tab === 'templates' ? 'Modelos para criar relatórios novos com a mesma estrutura.' : 'Independentes das tarefas e ordens de serviço, ligados a um projeto. Saem com a logo e a gestão por SLA (ITIL) em PDF, Word e Excel.'}</p>
           </div>
           {!guest && <div className="row-gap">
+            <button className="btn" onClick={() => go('relatorios/colar')}><I n="copy" size={15} />Colar texto</button>
             <button className="btn" onClick={() => setDlg('import')}><I n="upload" size={15} />Importar arquivo</button>
             <button className="btn pri" onClick={() => setDlg('new')}><I n="plus" size={15} />Novo relatório</button>
           </div>}
@@ -100,7 +101,7 @@ export default function ReportsPage({ view, guest, confirm }) {
         )}
       </div>
       {dlg === 'new' && <NewReport close={() => setDlg(null)} templates={templates} />}
-      {dlg === 'import' && <ImportReport close={() => setDlg(null)} />}
+      {dlg === 'import' && <ImportReport key={view} paste={view === 'colar'} close={() => setDlg(null)} />}
     </div>
   );
 }
@@ -182,7 +183,7 @@ function NewReport({ close, templates }) {
   );
 }
 
-function ImportReport({ close }) {
+function ImportReport({ close, paste: startPaste = false }) {
   const { S, act } = useApp();
   const [got, setGot] = useState(null);
   const [err, setErr] = useState('');
@@ -191,7 +192,17 @@ function ImportReport({ close }) {
   const [title, setTitle] = useState('');
   const [asTpl, setAsTpl] = useState(false);
   const [drag, setDrag] = useState(false);
+  const [paste, setPaste] = useState(startPaste);
+  const [txt, setTxt] = useState('');
+  const [asItems, setAsItems] = useState(true);
+  const touched = useRef(false);
   const inp = useRef(null);
+  // Texto colado: lê na hora (sem servidor) e mostra a prévia; o título digitado pela pessoa é mantido.
+  const readTxt = (v = txt, it = asItems) => {
+    setErr('');
+    if (!v.trim()) { setGot(null); return; }
+    try { const r = readPastedText(v, { items: it }); setGot(r); if (!touched.current) setTitle(r.title); } catch (e) { setErr(e.message || String(e)); }
+  };
   const pick = async file => {
     if (!file) return;
     setErr(''); setBusy(true); setGot(null);
@@ -206,14 +217,26 @@ function ImportReport({ close }) {
     setBusy(true);
     const r = got.kind === 'package'
       ? await act(() => api.importReport({ package: { ...got.package, report: { ...got.package.report, title: title.trim() || got.title } }, space_id: space, template: asTpl }), 'Relatório importado', { undoable: false })
-      : await act(() => api.createReport({ title: title.trim() || got.title, space_id: space, kind: 'import', doc: got.doc, template: asTpl }), 'Documento importado como relatório', { undoable: false });
+      : await act(() => api.createReport({ title: title.trim() || got.title, space_id: space, kind: paste ? 'paste' : 'import', doc: got.doc, template: asTpl }), paste ? 'Relatório gerado do texto' : 'Documento importado como relatório', { undoable: false });
     setBusy(false);
     if (r?.id) go('r/' + r.id);
   };
   const counts = got ? got.doc.sections.reduce((m, s) => ({ ...m, [s.type]: (m[s.type] || 0) + 1 }), {}) : {};
   const NAMES = { text: 'texto', table: 'tabela', image: 'imagem', items: 'itens ITIL', kpis: 'indicadores', chart: 'gráfico', checklist: 'checklist', signatures: 'assinaturas', pagebreak: 'quebra' };
   return (
-    <Dialog title="Importar relatório" close={close}>
+    <Dialog title={paste ? 'Relatório a partir de texto' : 'Importar relatório'} close={close}>
+      <div className="seg rp-imp-mode" role="tablist">
+        <button type="button" className={!paste ? 'on' : ''} onClick={() => { setPaste(false); setGot(null); setErr(''); }}><I n="upload" size={14} />Arquivo</button>
+        <button type="button" className={paste ? 'on' : ''} onClick={() => { setPaste(true); setGot(null); setErr(''); if (txt) readTxt(); }}><I n="copy" size={14} />Colar texto</button>
+      </div>
+      {paste ? (
+        <>
+          <textarea className="inp rp-paste" autoFocus value={txt} maxLength={60000} rows={12}
+            placeholder={'Cole aqui o texto: resumo de entrega, e-mail, saída do terminal ou Markdown.\n\nTítulos (1. Título, ## Título) viram seções, tópicos (• - *) viram itens ITIL,\nlinhas como "181 talentos · 688 perfis · 0 conflitos" viram indicadores e as datas viram o período.'}
+            onChange={e => { setTxt(e.target.value); readTxt(e.target.value); }} />
+          <label className="ck-line"><input type="checkbox" checked={asItems} onChange={e => { setAsItems(e.target.checked); readTxt(txt, e.target.checked); }} />Transformar tópicos em itens ITIL (tipo, prioridade e meta de SLA sugeridos)</label>
+        </>
+      ) : (
       <div className={'imp-drop ' + (drag ? 'on' : '')} onClick={() => inp.current?.click()} onKeyDown={e => e.key === 'Enter' && inp.current?.click()}
         onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }} role="button" tabIndex={0}>
         <I n="upload" size={28} />
@@ -221,25 +244,26 @@ function ImportReport({ close }) {
         <span className="note">Pacote exportado pelo sistema (.dav-relatorio.json, volta igualzinho, com imagens) · Word (.docx) · PDF · Excel (.xlsx) · CSV · Markdown · texto</span>
         <input ref={inp} type="file" accept={ACCEPT} hidden onChange={e => { pick(e.target.files[0]); e.target.value = ''; }} />
       </div>
+      )}
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
       {got && (
         <>
           <div className="rep-prev">
-            <span><b>{got.kind === 'package' ? 'Pacote do sistema' : 'Documento'}</b></span>
+            <span><b>{got.kind === 'package' ? 'Pacote do sistema' : paste ? 'Texto colado' : 'Documento'}</b></span>
             <span><b>{got.doc.sections.length}</b> seções</span>
             {Object.entries(counts).map(([k, v]) => <span key={k}>{v} {NAMES[k] || k}</span>)}
           </div>
           {got.warnings.map(w => <p key={w} className="note" style={{ margin: 0 }}><I n="warn" size={12} /> {w}</p>)}
           <div className="rep-grid">
             <ProjectSelect value={space} onChange={setSpace} />
-            <label className="fld"><span>Título</span><input className="inp" value={title} maxLength={160} onChange={e => setTitle(e.target.value)} /></label>
+            <label className="fld"><span>Título</span><input className="inp" value={title} maxLength={160} onChange={e => { touched.current = true; setTitle(e.target.value); }} /></label>
           </div>
           <label className="ck-line"><input type="checkbox" checked={asTpl} onChange={e => setAsTpl(e.target.checked)} />Importar como modelo (para reutilizar em novos relatórios)</label>
         </>
       )}
       <div className="mrow">
         <button className="btn" onClick={close}>Cancelar</button>
-        <button className="btn pri" disabled={!got || busy} onClick={create}><I n="upload" size={14} />{busy && got ? 'Importando…' : 'Importar e abrir'}</button>
+        <button className="btn pri" disabled={!got || busy} onClick={create}><I n="upload" size={14} />{busy && got ? 'Criando…' : paste ? 'Gerar relatório' : 'Importar e abrir'}</button>
       </div>
     </Dialog>
   );
