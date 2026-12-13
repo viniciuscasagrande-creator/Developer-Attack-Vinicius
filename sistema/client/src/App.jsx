@@ -201,8 +201,8 @@ export default function App() {
           <a className={'nitem ' + (route.kind === 'atividade' ? 'on' : '')} href="#/atividade"><I n="pulse" />Atividade</a>
           <a className={'nitem ' + (route.kind === 'pessoas' ? 'on' : '')} href="#/pessoas"><I n="people" />Pessoas<span className="cnt">{S.users.filter(u => u.active).length}</span></a>
         </div>
-        <ReportsNav route={route} S={S} guest={guest} openActivity={() => setModal({ kind: 'report', scope: 'all' })} />
         <div className="side-scroll">
+          <ReportsNav route={route} S={S} guest={guest} openActivity={() => setModal({ kind: 'report', scope: 'all' })} />
           <div className="sec-h">Espaços
             {!guest && <button className="ibtn" title="Novo espaço" onClick={() => setModal({ kind: 'space' })}><I n="plus" /></button>}
           </div>
@@ -399,25 +399,41 @@ function Toast({ toast, setToast, undo }) {
   );
 }
 
-// Menu fixo dos relatórios na lateral esquerda: relatórios de projeto (avulsos), novo, importar, modelos e o relatório de atividades.
+// Grupo "Relatórios" do menu lateral (expansível, lembra aberto/fechado): relatórios de projeto, criar, modelos, recentes e o relatório de atividades.
 function ReportsNav({ route, S, guest, openActivity }) {
+  const [open, setOpen] = useState(() => localStorage.getItem('dav-rpnav') !== '0');
+  const flip = () => setOpen(v => { localStorage.setItem('dav-rpnav', v ? '0' : '1'); return !v; });
   const all = S.reports || [];
   const reps = all.filter(r => !r.template), tpls = all.filter(r => r.template);
   const cur = route.kind === 'r' ? all.find(r => r.id === +route.a) : null;
+  const inside = route.kind === 'relatorios' || route.kind === 'r';
   const on = v => (v ? ' on' : '');
   const recent = [...reps].sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0)).slice(0, 3);
+  const sub = (key, icon, label, extra) => !guest && (
+    <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === key || (key === 'modelos' && cur?.template))} href={'#/relatorios/' + key}><I n={icon} /><span className="lbl">{label}</span>{extra}</a>
+  );
   return (
-    <div className="side-nav rp-nav" aria-label="Relatórios">
-      <div className="rp-nav-h">Relatórios</div>
-      <a className={'nitem' + on((route.kind === 'relatorios' && !route.a) || (cur && !cur.template))} href="#/relatorios"><I n="report" />Relatórios de projeto{reps.length > 0 && <span className="cnt">{reps.length}</span>}</a>
-      {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'novo')} href="#/relatorios/novo"><I n="plus" />Novo relatório</a>}
-      {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'colar')} href="#/relatorios/colar"><I n="copy" />Colar texto</a>}
-      {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'importar')} href="#/relatorios/importar"><I n="upload" />Importar arquivo</a>}
-      {!guest && <a className={'nitem sub' + on((route.kind === 'relatorios' && route.a === 'modelos') || cur?.template)} href="#/relatorios/modelos"><I n="files" />Modelos salvos{tpls.length > 0 && <span className="cnt">{tpls.length}</span>}</a>}
-      {recent.map(r => (
-        <a key={r.id} className={'nitem sub rp-nav-rec' + on(cur?.id === r.id)} href={'#/r/' + r.id} title={r.title}><span className="rp-nav-code">{r.code}</span><span className="lbl">{r.title}</span></a>
-      ))}
-      <button className="nitem" onClick={openActivity} title="Relatório das tarefas (PDF ou Excel)"><I n="chart" />Relatório de atividades</button>
+    <div className={'rp-nav' + (open ? ' open' : '')} aria-label="Relatórios">
+      <div className={'sec-h rp-nav-h' + (inside && !open ? ' on' : '')}>
+        <button className="rp-nav-tg" onClick={flip} aria-expanded={open} title={open ? 'Recolher relatórios' : 'Expandir relatórios'}>
+          <span className="tw"><I n="chev" /></span>Relatórios{reps.length > 0 && <span className="rp-nav-n">{reps.length}</span>}
+        </button>
+        {!guest && <a className="ibtn" href="#/relatorios/novo" title="Novo relatório"><I n="plus" /></a>}
+      </div>
+      {open && (
+        <div className="side-nav">
+          <a className={'nitem' + on((route.kind === 'relatorios' && !route.a) || (cur && !cur.template))} href="#/relatorios"><I n="report" /><span className="lbl">Relatórios de projeto</span>{reps.length > 0 && <span className="cnt">{reps.length}</span>}</a>
+          {sub('novo', 'plus', 'Novo relatório')}
+          {sub('colar', 'copy', 'Colar texto')}
+          {sub('importar', 'upload', 'Importar arquivo')}
+          {sub('modelos', 'files', 'Modelos salvos', tpls.length > 0 && <span className="cnt">{tpls.length}</span>)}
+          {recent.length > 0 && <div className="rp-nav-sub">Recentes</div>}
+          {recent.map(r => (
+            <a key={r.id} className={'nitem sub rp-nav-rec' + on(cur?.id === r.id)} href={'#/r/' + r.id} title={`${r.code} · ${r.title}`}><span className="rp-nav-code">{r.code}</span><span className="lbl">{r.title || 'Sem título'}</span></a>
+          ))}
+          <button className="nitem" onClick={openActivity} title="Relatório das tarefas (PDF ou Excel)"><I n="chart" /><span className="lbl">Relatório de atividades</span></button>
+        </div>
+      )}
     </div>
   );
 }
