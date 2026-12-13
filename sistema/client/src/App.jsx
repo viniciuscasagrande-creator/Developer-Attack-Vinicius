@@ -16,6 +16,8 @@ import ListPage from './views/ListPage.jsx';
 import PageView from './views/Page.jsx';
 import People from './views/People.jsx';
 import Feed from './views/Feed.jsx';
+import ReportsPage from './relatorios/ReportsPage.jsx';
+import ReportEditor from './relatorios/Editor.jsx';
 
 function useRoute() {
   const parse = () => {
@@ -174,6 +176,7 @@ export default function App() {
         <a href="#/home" className={route.kind === 'home' ? 'on' : ''} title="Início"><I n="home" /></a>
         <a href="#/inbox" className={route.kind === 'inbox' ? 'on' : ''} title="Caixa de entrada"><I n="inbox" />{unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}</a>
         <a href="#/atividade" className={route.kind === 'atividade' ? 'on' : ''} title="Atividade da equipe"><I n="pulse" /></a>
+        <a href="#/relatorios" className={route.kind === 'relatorios' || route.kind === 'r' ? 'on' : ''} title="Relatórios de projeto"><I n="report" /></a>
         <a href="#/pessoas" className={route.kind === 'pessoas' ? 'on' : ''} title="Pessoas"><I n="people" /></a>
         <button onClick={() => setPalette(true)} title="Buscar (Ctrl K)"><I n="search" /></button>
         <div className="bottom">
@@ -196,6 +199,7 @@ export default function App() {
           <a className={'nitem ' + (route.kind === 'home' ? 'on' : '')} href="#/home"><I n="home" />Início</a>
           <a className={'nitem ' + (route.kind === 'inbox' ? 'on' : '')} href="#/inbox"><I n="inbox" />Caixa de entrada{unread > 0 && <span className="pill">{unread}</span>}</a>
           <a className={'nitem ' + (route.kind === 'atividade' ? 'on' : '')} href="#/atividade"><I n="pulse" />Atividade</a>
+          <a className={'nitem ' + (route.kind === 'relatorios' || route.kind === 'r' ? 'on' : '')} href="#/relatorios"><I n="report" />Relatórios de projeto{(S.reports || []).filter(r => !r.template).length > 0 && <span className="cnt">{(S.reports || []).filter(r => !r.template).length}</span>}</a>
           <a className={'nitem ' + (route.kind === 'pessoas' ? 'on' : '')} href="#/pessoas"><I n="people" />Pessoas<span className="cnt">{S.users.filter(u => u.active).length}</span></a>
         </div>
         <div className="side-scroll">
@@ -299,6 +303,16 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
   const k = route.kind;
   if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} setModal={setModal} /></>;
   if (k === 'atividade') return <>{top(<b>Atividade da equipe</b>)}<Feed open={open} /></>;
+  if (k === 'relatorios') return <>{top(<b>Relatórios de projeto</b>)}<ReportsPage guest={guest} confirm={confirm} /></>;
+  if (k === 'r') {
+    const r = (S.reports || []).find(x => x.id === +route.a);
+    return (
+      <>
+        {top(<><a href="#/relatorios">Relatórios de projeto</a><span className="sep">/</span>{r?.project && <><span>{r.project}</span><span className="sep">/</span></>}<b>{r ? `${r.template ? 'Modelo' : r.code} · ${r.title}` : 'Relatório'}</b></>)}
+        <ReportEditor key={route.a} id={+route.a} guest={guest} confirm={confirm} />
+      </>
+    );
+  }
   if (k === 'pessoas') return <>{top(<b>Pessoas e permissões</b>)}<People isAdmin={isAdmin} confirm={confirm} /></>;
   if (k === 's') {
     const sp = spaceById(S, +route.a);

@@ -60,7 +60,8 @@ export function notificationMail(n, to) {
  * E-mail com o relatório anexado (PDF e/ou Excel). to: lista de e-mails; files: [{ filename, content (base64) }].
  * summary: linhas curtas com os indicadores; o texto sempre registra que a gestão é por SLA (ITIL).
  */
-export function reportMail({ to, subject, message, summary = [], files, sender }) {
+export function reportMail({ to, subject, message, summary = [], files, sender, label }) {
+  const kindLabel = String(label || 'Relatório de atividades').slice(0, 60);
   const lines = summary.slice(0, 20).map(s => String(s).slice(0, 200));
   const subj = String(subject || 'Relatório de atividades').slice(0, 180);
   const text = [message ? message + '\n' : null, ...lines, '', `Relatório em anexo: ${files.map(f => f.filename).join(', ')}.`,
@@ -69,7 +70,7 @@ export function reportMail({ to, subject, message, summary = [], files, sender }
   <div style="font-weight:800;font-size:18px;margin-bottom:4px">Developer-Attack-<span style="color:#19b46a">Vinicius</span></div>
   <div style="color:#6b7080;font-size:13px;margin-bottom:20px">Central de atividades · Gestão por SLA (ITIL)</div>
   <div style="border:1px solid #e4e6eb;border-radius:12px;padding:18px">
-    <div style="font-size:12px;color:#1d7bff;font-weight:700;text-transform:uppercase;letter-spacing:.04em">Relatório de atividades</div>
+    <div style="font-size:12px;color:#1d7bff;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(kindLabel)}</div>
     <div style="font-size:16px;font-weight:700;margin:6px 0 12px">${esc(subj)}</div>
     ${message ? `<div style="font-size:14px;line-height:1.5;margin-bottom:12px">${richTextHtml(String(message).slice(0, 20000))}</div>` : ''}
     ${lines.length ? `<ul style="font-size:13px;line-height:1.6;padding-left:18px;margin:0 0 12px">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}

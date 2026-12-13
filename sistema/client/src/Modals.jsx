@@ -326,6 +326,7 @@ export function Palette({ close, open, newTask, setModal }) {
       { g: 'Ações', k: 'Desfazer a última mudança', hint: '', icon: 'undo', run: undo },
       { g: 'Ações', k: 'Importar documento como tarefas', hint: 'Word · PDF · Excel', icon: 'upload', run: () => setModal({ kind: 'import' }) },
       { g: 'Ações', k: 'Relatórios (PDF e Excel)', hint: 'SLA · ITIL', icon: 'report', run: () => setModal({ kind: 'report' }) },
+      { g: 'Ações', k: 'Relatórios de projeto (avulsos)', hint: 'PDF · Word · Excel', icon: 'report', run: () => go('relatorios') },
       { g: 'Ações', k: 'Caixa de entrada', hint: '', icon: 'inbox', run: () => go('inbox') },
       { g: 'Ações', k: 'Atividade da equipe', hint: '', icon: 'pulse', run: () => go('atividade') },
       { g: 'Ações', k: 'Pessoas e permissões', hint: '', icon: 'people', run: () => go('pessoas') },

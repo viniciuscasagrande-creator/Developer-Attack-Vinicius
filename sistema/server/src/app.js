@@ -140,7 +140,11 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   });
 
   api.get('/me', h(async (req, res) => res.json({ id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal })));
-  api.get('/state', h(async (req, res, store) => res.json({ ...(await store.getState(store.db, { forUser: req.actor.id, role: req.actor.role })), me: { id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal } })));
+  api.get('/state', h(async (req, res, store) => res.json({
+    ...(await store.getState(store.db, { forUser: req.actor.id, role: req.actor.role })),
+    reports: await store.reportList(req.actor),
+    me: { id: req.actor.id, name: req.actor.name, role: req.actor.role, personal: req.actor.personal },
+  })));
   api.get('/feed', h(async (req, res, store) => res.json(await store.feed(Math.min(500, parseInt(req.query.limit, 10) || 80), req.actor))));
   api.get('/pages/:id', h(async (req, res, store) => { const p = await store.page(+req.params.id); await store.assertSpace(req.actor, p.space_id); res.json(p); }));
   api.get('/attachments/:id', h(async (req, res, store) => {
@@ -235,7 +239,20 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     if (b.new_list?.space_id) await store.assertSpace(req.actor, +b.new_list.space_id);
     await ok(res, store, await store.importTasks(b, who(req)));
   }, M));
-  // Relatório (PDF/Excel gerado no navegador) enviado por e-mail como anexo.
+  // Relatórios de projeto (avulsos): documento próprio, com versões, exportação e importação.
+  const canSeeReport = async (req, store) => store.report(req.params.id, req.actor); // convidado: só dos projetos liberados
+  api.get('/reports', h(async (req, res, store) => res.json(await store.reportList(req.actor))));
+  api.get('/reports/:id', h(async (req, res, store) => res.json(await canSeeReport(req, store))));
+  api.post('/reports', h(async (req, res, store) => ok(res, store, await store.createReport(req.body || {}, who(req))), M));
+  api.patch('/reports/:id', h(async (req, res, store) => ok(res, store, await store.updateReport(req.params.id, req.body || {}, who(req))), M));
+  api.delete('/reports/:id', h(async (req, res, store) => { await store.deleteReport(req.params.id, who(req)); await ok(res, store); }, M));
+  api.post('/reports/:id/duplicate', h(async (req, res, store) => ok(res, store, await store.duplicateReport(req.params.id, req.body || {}, who(req))), M));
+  api.get('/reports/:id/versions', h(async (req, res, store) => { await canSeeReport(req, store); res.json(await store.reportVersions(req.params.id)); }));
+  api.get('/reports/:id/versions/:vid', h(async (req, res, store) => { await canSeeReport(req, store); res.json(await store.reportVersion(req.params.id, req.params.vid)); }));
+  api.post('/reports/:id/versions/:vid/restore', h(async (req, res, store) => ok(res, store, await store.restoreReportVersion(req.params.id, req.params.vid, who(req))), M));
+  api.post('/reports-import', h(async (req, res, store) => ok(res, store, await store.importReport(req.body || {}, who(req))), M));
+
+  // Relatório (PDF/Excel/Word gerado no navegador) enviado por e-mail como anexo.
   api.post('/reports/email', h(async (req, res, store) => {
     const b = req.body || {};
     const to = [...new Set((Array.isArray(b.to) ? b.to : String(b.to || '').split(/[,;\s]+/)).map(x => String(x).trim()).filter(Boolean))];
@@ -243,14 +260,14 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     if (to.length > 10) throw new HttpError(400, 'No máximo 10 destinatários.');
     const bad = to.find(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
     if (bad) throw new HttpError(400, `E-mail inválido: ${bad}`);
-    const files = (Array.isArray(b.files) ? b.files : []).filter(f => f && /\.(pdf|xlsx)$/i.test(String(f.filename || '')) && typeof f.content === 'string');
+    const files = (Array.isArray(b.files) ? b.files : []).filter(f => f && /\.(pdf|xlsx|docx)$/i.test(String(f.filename || '')) && typeof f.content === 'string');
     if (!files.length) throw new HttpError(400, 'Nenhum arquivo para anexar.');
-    if (files.length > 2 || files.some(f => !/^[A-Za-z0-9+/=]+$/.test(f.content))) throw new HttpError(400, 'Anexo inválido.');
+    if (files.length > 3 || files.some(f => !/^[A-Za-z0-9+/=]+$/.test(f.content))) throw new HttpError(400, 'Anexo inválido.');
     if (files.reduce((s, f) => s + f.content.length * 0.75, 0) > 3 * 1024 * 1024) throw new HttpError(400, 'Relatório grande demais para e-mail (máx. 3 MB). Baixe o arquivo e envie por outro meio.');
     if (store.mailer === sendMail && !mailConfigured()) throw new HttpError(400, 'O envio de e-mail não está configurado no servidor (RESEND_API_KEY ou SMTP_URL).');
     const files2 = files.map(f => ({ filename: String(f.filename).replace(/[^\w.\-]+/g, '_').slice(0, 120), content: f.content }));
     try {
-      await store.mailer(reportMail({ to, subject: b.subject, message: b.message, summary: Array.isArray(b.summary) ? b.summary : [], files: files2, sender: who(req) }));
+      await store.mailer(reportMail({ to, subject: b.subject, message: b.message, summary: Array.isArray(b.summary) ? b.summary : [], files: files2, sender: who(req), label: b.label }));
     } catch (e) { throw new HttpError(502, 'Não foi possível enviar o e-mail: ' + e.message); }
     res.json({ ok: true, sent: to.length });
   }, M));

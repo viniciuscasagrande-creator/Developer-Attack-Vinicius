@@ -78,6 +78,17 @@ export const api = {
   inviteLink: id => call('POST', `/users/${id}/invite`),
   notifyEmail: b => call('POST', '/me/notify-email', b),
   reportEmail: b => call('POST', '/reports/email', b),
+  // relatórios de projeto (avulsos)
+  reports: () => call('GET', '/reports'),
+  report: id => call('GET', '/reports/' + id),
+  createReport: b => call('POST', '/reports', b),
+  updateReport: (id, b) => call('PATCH', '/reports/' + id, b),
+  deleteReport: id => call('DELETE', '/reports/' + id),
+  duplicateReport: (id, b = {}) => call('POST', `/reports/${id}/duplicate`, b),
+  reportVersions: id => call('GET', `/reports/${id}/versions`),
+  reportVersion: (id, vid) => call('GET', `/reports/${id}/versions/${vid}`),
+  restoreReportVersion: (id, vid) => call('POST', `/reports/${id}/versions/${vid}/restore`),
+  importReport: b => call('POST', '/reports-import', b),
   changePassword: b => call('POST', '/me/password', b),
 
   undo: () => call('POST', '/undo'),
