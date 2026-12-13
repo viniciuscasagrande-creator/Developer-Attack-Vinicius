@@ -4,7 +4,7 @@
 // - Word, PDF, Excel, CSV e texto: lidos no navegador (mesmo leitor do importador de tarefas) e viram seções.
 //   Tabelas com as colunas do próprio sistema voltam como Itens ITIL, Gráfico, Indicadores ou Checklist.
 import { FORMAT, FORMAT_VERSION, toMarkdown, cleanDoc, blankSection, CONFIDENTIALITY, ITEM_STATUS } from '@shared/reportdoc.js';
-import { TIPOS, PRIO_IMPURG, LV, LVU } from '@shared/domain.js';
+import { TIPOS, PRIO_IMPURG, LV, LVU, suggestItil } from '@shared/domain.js';
 
 export const ACCEPT = '.json,.docx,.pdf,.xlsx,.csv,.txt,.md,.markdown';
 const NL = String.fromCharCode(10);
@@ -234,4 +234,141 @@ export function readMarkdown(txt, name = 'texto.md') {
   }
   meta.subtitle = subtitle;
   return { kind: 'document', title: title || name.replace(/\.[^.]+$/, ''), doc: cleanDoc({ meta, sections: sections.length ? sections : [blankSection('text')] }), warnings: [], origin: name };
+}
+
+// ---------------- Texto colado ----------------
+// Texto livre (resumo de entrega, e-mail, saída de terminal, Markdown) vira relatório:
+// títulos viram seções, tópicos viram itens ITIL (tipo e prioridade por suggestItil), linhas
+// "181 talentos · 688 perfis · 0 conflitos" viram indicadores e as datas viram o período.
+const P_NOISE = /^[○●⎿✻✳✶·*]?\s*(thought for|thinking\b|\(ctrl\+o)/i;
+const P_SEP = /^[─━—–=_~*-]{3,}$/;
+const P_BUL = /^([-*+•▪◦‣●○►▸→]|\d{1,2}[.)])\s+/;
+const P_DONE = /\b(conclu|corrigid|implementad|publicad|resolvid|removid|criad|ajustad|feit[oa]s?\b|entregue|bloquead|limp[oa]|atualizad|travad|validad|adicionad|migrad|saneado|ativo e saud)/i;
+const P_OPEN = /\b(pendente|falta|a fazer|em aberto|aguardando|próximos? passos?|bloqueio atual|não conclu)/i;
+const P_KPIS = ['#1d7bff', '#19b46a', '#7a3cf0', '#e0a020', '#0aa5a5', '#d4002a'];
+
+/** Linha "181 talentos ativos · 688 perfis validados · 0 conflitos" → [{value, label}] (3 ou mais). */
+function kpisOfLine(line) {
+  const segs = line.replace(P_BUL, '').split(/\s+[·|•]\s+|;\s+|,\s+(?=\d)/).map(s => s.replace(/\s*\([^)]*\)\s*$/, '').replace(/[.!]$/, '').trim());
+  const got = [];
+  for (const s of segs) {
+    const m = s.match(/^(\d[\d.,]*(?:\/\d[\d.,]*)?%?|\d[\d.,]*\s?(?:mi|mil|GB|MB|h|min|ms|s)\b)\s+([A-Za-zÀ-ÿ][^:[\]{}]{1,38})$/);
+    if (m) got.push({ value: m[1], label: m[2].trim() });
+  }
+  return got.length >= 3 ? got : [];
+}
+
+export function readPastedText(src, { items = true } = {}) {
+  const lines0 = String(src || '').replace(/^﻿/, '').replace(/\r/g, '').replace(/\t/g, '  ').replace(/\p{Extended_Pictographic}️?\s?/gu, '').split(NL).map(l => l.replace(/\s+$/, ''));
+  const md = lines0.some(l => /^#{1,3}\s/.test(l.trim()));
+  // 1) junta linhas quebradas pela largura do terminal/e-mail (linha anterior longa, sem marcador na atual)
+  const lines = [];
+  for (const l of lines0) {
+    const t = l.trim(), prev = lines.at(-1);
+    if (P_NOISE.test(t)) { lines.push('\u0000'); continue; }
+    if (t && prev && prev !== '\u0000' && prev.trim() && prev.trim().length >= 70 && !P_BUL.test(t) && !P_SEP.test(t) && !/^#{1,6}\s|^\|/.test(t) && !/^\|/.test(prev.trim())) { lines[lines.length - 1] = prev + ' ' + t; continue; }
+    lines.push(l);
+  }
+  const ind = l => l.match(/^\s*/)[0].length;
+  const base = Math.min(...lines.filter(l => l.trim() && l !== '\u0000').map(ind), 99);
+  // 2) divide em blocos por título
+  let title = '';
+  const chunks = [{ title: '', lines: [], fresh: true }];
+  const nextFilled = i => { for (let j = i + 1; j < lines.length; j++) if (lines[j].trim()) return lines[j]; return ''; };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i], t = l.trim(), prevBlank = i === 0 || !lines[i - 1].trim() || lines[i - 1] === '\u0000' || P_SEP.test(lines[i - 1].trim());
+    if (l === '\u0000') { chunks.push({ title: '', lines: [], fresh: true }); continue; }
+    if (P_SEP.test(t)) { if (chunks.at(-1).lines.some(x => x.trim())) chunks.push({ title: '', lines: [] }); continue; }
+    let h = null;
+    const mh = t.match(/^(#{1,6})\s+(.*)$/);
+    if (mh) {
+      if (mh[1].length === 1 && !title) { title = mh[2].trim(); continue; }
+      if (mh[1].length <= 2) h = mh[2].trim();
+      else { chunks.at(-1).lines.push(' '.repeat(base) + '### ' + mh[2].trim()); continue; }
+    } else if (!md && ind(l) === base && prevBlank) {
+      const mn = t.match(/^\d{1,2}[.)]\s+(.{2,100})$/);
+      if (mn && !/[:.;,]$/.test(t)) h = mn[1].trim();
+      else if (!P_BUL.test(t) && t.length <= 70 && /^[A-ZÀ-Ý0-9]/.test(t) && !/[.:;,!?]$/.test(t) && !nextFilled(i).trim().match(/^[a-zà-ÿ]/) && !lines[i + 1]?.trim()) h = t;
+    }
+    if (h) { chunks.push({ title: h.replace(/\*\*/g, '').replace(/^\d{1,2}[.)]\s+/, ''), lines: [] }); continue; }
+    chunks.at(-1).lines.push(l);
+  }
+  // 3) indicadores (último valor de cada rótulo vence: textos novos ficam embaixo)
+  const kmap = new Map();
+  for (const c of chunks) for (const l of c.lines) for (const k of kpisOfLine(l.trim())) { const key = k.label.toLowerCase(); kmap.delete(key); kmap.set(key, k); }
+  for (const m of String(src).matchAll(/\b(\d+\/\d+)\s+(testes?)\b/gi)) { kmap.delete('testes'); kmap.set('testes', { value: m[1], label: 'Testes' }); }
+  const kpis = [...kmap.values()].slice(-12).map((k, n) => ({ label: k.label.slice(0, 40), value: k.value, note: '', color: P_KPIS[n % P_KPIS.length] }));
+  // 4) período pelas datas do texto
+  const dates = [];
+  for (const m of String(src).matchAll(/\b(\d{4})-(\d{2})-(\d{2})(?=\b|T)|\b(\d{2})\/(\d{2})\/(\d{4})\b/g)) {
+    const d = m[1] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[6]}-${m[5]}-${m[4]}`;
+    if (!Number.isNaN(Date.parse(d)) && +d.slice(0, 4) > 1990 && +d.slice(0, 4) < 2100) dates.push(d);
+  }
+  dates.sort();
+  // 5) blocos → seções
+  const CHAT = /[^.!?]*\b(se quiser|é só (falar|pedir|chamar)|posso ajudar|quer que eu|me avise)\b[^.!?]*[.!?]?/gi;
+  const toMd = ls => {
+    const rel = ls.filter(l => l.trim());
+    const b0 = Math.min(...rel.map(ind), 99);
+    return ls.map(l => {
+      if (!l.trim()) return '';
+      const t = l.trim(), d = Math.max(0, Math.round((ind(l) - b0) / 2));
+      const m = t.match(/^([-*+•▪◦‣●○►▸→])\s+(.*)$/);
+      if (m) return '  '.repeat(Math.min(d, 3)) + '- ' + m[2];
+      if (/^\d{1,2}[.)]\s+/.test(t)) return '  '.repeat(Math.min(d, 3)) + t;
+      return t.replace(CHAT, '').trim();
+    }).join(NL).replace(/\n{3,}/g, NL + NL).trim();
+  };
+  const sections = [], summary = [];
+  let seq = 0;
+  const doneAll = P_DONE.test(lines0.slice(0, 12).join(' ')) && !P_OPEN.test(lines0.slice(0, 12).join(' '));
+  for (const c of chunks) {
+    const ls = c.lines;
+    if (!ls.some(l => l.trim())) continue;
+    const filled = ls.filter(l => l.trim());
+    const b0 = Math.min(...filled.map(ind));
+    const tops = filled.filter(l => ind(l) === b0 && P_BUL.test(l.trim()));
+    // texto solto antes do primeiro título (ou no início de outra mensagem) vira resumo executivo
+    if (!c.title && (c.fresh || !sections.length) && !tops.length && summary.join(' ').length < 3000) { summary.push(toMd(ls).replace(/\n+/g, ' ')); continue; }
+    if (items && tops.length >= 2 && !/^(\|)/.test(filled[0].trim())) {
+      const paras = [], its = [];
+      let cur = null;
+      for (const l of ls) {
+        const t = l.trim();
+        if (!t) continue;
+        if (ind(l) === b0 && P_BUL.test(t)) { cur = { head: t.replace(P_BUL, ''), sub: [] }; its.push(cur); continue; }
+        if (cur && ind(l) > b0) { cur.sub.push(l); continue; }
+        cur = null; paras.push(l);
+      }
+      if (paras.length) sections.push({ ...blankSection('text'), title: c.title, text: toMd(paras) });
+      sections.push({ ...blankSection('items'), title: paras.length ? 'Atividades' : c.title || 'Atividades', items: its.map(it => {
+        const head = it.head.replace(/\*\*/g, '');
+        const cut = head.match(/^(.{3,120}?)(?::\s+|:$|\s+—\s+|\s+-\s+)(.*)$/);
+        let t = cut ? cut[1] : head, rest = cut ? cut[2] : '';
+        if (!cut && head.length > 120) { const s = head.match(/^(.{20,120}?[.;])\s+(.*)$/); t = s ? s[1].replace(/[.;]$/, '') : head.slice(0, 117) + '...'; rest = s ? s[2] : head; }
+        const desc = [rest, toMd(it.sub)].filter(Boolean).join(NL).trim();
+        const { tipo, priority } = suggestItil(t, desc);
+        const [imp, urg] = PRIO_IMPURG[priority] || [2, 2];
+        const all = head + ' ' + desc;
+        return { id: 'IT-' + String(++seq).padStart(2, '0'), title: t.replace(/:$/, ''), tipo, imp, urg, status: P_OPEN.test(head) ? 'Aberto' : P_DONE.test(all) || doneAll ? 'Resolvido' : 'Aberto', owner: '', due: '', desc: desc.slice(0, 4000) };
+      }) });
+    } else sections.push({ ...blankSection('text'), title: c.title, text: toMd(ls) });
+  }
+  if (kpis.length) sections.unshift({ ...blankSection('kpis'), title: 'Indicadores', kpis });
+  const meta = { summary: summary.join(NL + NL).slice(0, 6000) };
+  // classificação do relatório: tipo ITIL mais frequente e impacto × urgência do item mais grave
+  const allIt = sections.filter(s => s.type === 'items').flatMap(s => s.items);
+  if (allIt.length) {
+    const freq = {}; for (const i of allIt) freq[i.tipo] = (freq[i.tipo] || 0) + 1;
+    meta.tipo = Object.entries(freq).sort((a, b) => b[1] - a[1])[0][0];
+    const top = [...allIt].sort((a, b) => a.imp + a.urg - (b.imp + b.urg))[0];
+    meta.imp = top.imp; meta.urg = top.urg;
+  }
+  if (dates.length) { meta.from = dates[0]; meta.to = dates.at(-1); }
+  const n = sections.filter(s => s.type === 'items').reduce((a, s) => a + s.items.length, 0);
+  const warnings = [];
+  if (n) warnings.push(`${n} tópicos viraram itens ITIL: tipo, prioridade e status foram sugeridos pelo texto. Confira no editor antes de publicar.`);
+  if (!sections.length) sections.push({ ...blankSection('text'), title: 'Conteúdo', text: toMd(lines0) });
+  const today = new Date().toLocaleDateString('pt-BR');
+  return { kind: 'document', title: title || `Relatório · ${today}`, doc: cleanDoc({ meta, sections }), warnings, origin: 'Texto colado' };
 }

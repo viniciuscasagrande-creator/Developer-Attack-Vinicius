@@ -154,10 +154,10 @@ export function msgNaila(S) {
 
 // ---------- Importação de documentos: sugere tipo ITIL e prioridade a partir do texto ----------
 const ITIL_RULES = [
-  ['Incidente', /inoperante|n[ãa]o funciona|n[ãa]o abre|n[ãa]o carrega|falh[ao]u?\b|\berro\b|quebrad|\bbug\b|travad|fora do ar|n[ãa]o localizad|diverg|incorret|errad|zerad|incomplet|inconsist|sem registro/gi],
-  ['Problema', /instabilidade|inst[áa]vel|recorrente|intermit|causa raiz|investigar|rastrear|origem d[oa]s? dados|regra de consolida/gi],
-  ['Requisição de mudança', /incluir|adicionar|acrescentar|retirar|remover|remo[çc][ãa]o|alterar|mudar|criar|implementar|exibir|mostrar|nova funcionalidade|solicita[çc][ãa]o|ajustar/gi],
-  ['Requisição de serviço', /verificar|conferir|confirmar|acesso|d[úu]vida|esclarecer|documentar|relat[óo]rio|validar|levantar/gi],
+  ['Incidente', /inoperante|n[ãa]o funciona|n[ãa]o abre|n[ãa]o carrega|falh[ao]u?\b|\berro\b|quebrad|\bbug\b|travad|fora do ar|n[ãa]o localizad|diverg|incorret|errad|zerad|incomplet|inconsist|sem registro|corre[çc][ãa]o|corrigid|brecha|vaza|contamina/gi],
+  ['Problema', /instabilidade|inst[áa]vel|recorrente|intermit|causa raiz|investigar|rastrear|origem d[oa]s? dados|regra de consolida|duplica[çc]|duplicad|blindag|hom[ôo]nim/gi],
+  ['Requisição de mudança', /incluir|adicionar|acrescentar|retirar|remover|remo[çc][ãa]o|alterar|mudar|criar|implementar|exibir|mostrar|nova funcionalidade|solicita[çc][ãa]o|ajustar|implementad|implementei|nova ferramenta|criad[oa]s?|adicionad|removid|migrad|refator|su[íi]te de testes/gi],
+  ['Requisição de serviço', /verificar|conferir|confirmar|acesso|d[úu]vida|esclarecer|documentar|relat[óo]rio|validar|levantar|saneamento|backup|limpeza|deploy|auditoria/gi],
 ];
 const count = (re, s) => (s.match(re) || []).length;
 

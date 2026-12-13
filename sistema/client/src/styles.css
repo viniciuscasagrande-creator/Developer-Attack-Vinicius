@@ -1065,3 +1065,8 @@ button.prow:hover .lab { color: var(--accent-ink); }
   .rp-bar-row { grid-template-columns: 1fr 80px 28px; }
   .rp-bar-viz { display: none; }
 }
+
+/* Relatório a partir de texto colado */
+.rp-imp-mode { align-self: start; }
+.rp-imp-mode button { display: inline-flex; align-items: center; gap: 6px; }
+.rp-paste { width: 100%; min-height: 240px; resize: vertical; font: 12.5px/1.5 var(--mono, ui-monospace, Consolas, monospace); padding: 10px 12px; }
