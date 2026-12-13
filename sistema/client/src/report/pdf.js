@@ -5,11 +5,11 @@ import autoTable from 'jspdf-autotable';
 import { logoDataUrl, fmtMs } from './data.js';
 import { parseRichText } from '@shared/richtext.js';
 
-const BLUE = [29, 123, 255], GREEN = [25, 180, 106], INK = [29, 31, 36], MUTED = [107, 112, 128], LINE = [228, 230, 235], SOFT = [246, 247, 249];
-const M = 14; // margem (mm)
-const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export const BLUE = [29, 123, 255], GREEN = [25, 180, 106], INK = [29, 31, 36], MUTED = [107, 112, 128], LINE = [228, 230, 235], SOFT = [246, 247, 249];
+export const M = 14; // margem (mm)
+export const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 // As fontes padrão do PDF só têm Latin-1: troca o que estiver fora.
-const safe = s => String(s ?? '').replace(/[—–]/g, '-').replace(/→/g, '->').replace(/[−‑]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/≈/g, '~').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...')
+export const safe = s => String(s ?? '').replace(/[—–]/g, '-').replace(/→/g, '->').replace(/[−‑]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/≈/g, '~').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...')
   .replace(/[^\x00-\xFF]/g, '');
 
 export async function reportPdf(rep) {
@@ -226,17 +226,17 @@ export async function reportPdf(rep) {
   function note(t) { y = ensure(doc, y, 8); doc.setFontSize(8.5).setTextColor(...MUTED).setFont('helvetica', 'italic').text(safe(t), M, y); doc.setFont('helvetica', 'normal'); y += 7; }
 }
 
-function ensure(doc, y, need) {
+export function ensure(doc, y, need) {
   const H = doc.internal.pageSize.getHeight();
   if (y + need > H - 16) { doc.addPage(); return 26; }
   return y;
 }
-function section(doc, title, y) {
+export function section(doc, title, y) {
   doc.setFillColor(...BLUE).rect(M, y - 3.6, 1.2, 4.6, 'F');
   doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(...INK).text(safe(title), M + 3.5, y);
   return y + 5;
 }
-function gradientLine(doc, x, y, w) {
+export function gradientLine(doc, x, y, w) {
   const n = 40;
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
@@ -251,7 +251,7 @@ function badge(doc, txt, right, y) {
   doc.setTextColor(...BLUE).text(safe(txt), right - w + 3, y);
   doc.setFontSize(7).setTextColor(...GREEN).text('SLA · ITIL', right - 3, y + 6, { align: 'right' });
 }
-function cards(doc, items, y, CW) {
+export function cards(doc, items, y, CW) {
   const gap = 2.5, w = (CW - gap * (items.length - 1)) / items.length, h = 15;
   items.forEach(([label, val, color], i) => {
     const x = M + i * (w + gap);
@@ -262,7 +262,7 @@ function cards(doc, items, y, CW) {
   });
   return y + h;
 }
-function bars(doc, items, x, y, w, total) {
+export function bars(doc, items, x, y, w, total) {
   const lab = w * 0.42, bw = w - lab - 19;
   const max = Math.max(1, ...items.map(i => i[1]));
   doc.setFontSize(8);

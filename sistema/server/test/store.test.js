@@ -613,3 +613,107 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 });
+
+// Relatórios de projeto (avulsos): independentes das tarefas, com versões, exportação/importação e acesso por projeto.
+for (const [name, open] of Object.entries(ENGINES)) {
+  describe(`relatórios de projeto · ${name}`, () => {
+    test('cria, salva versões, detecta conflito, restaura, duplica e importa', async () => {
+      const s = await Store.open(await open());
+      const doc = {
+        meta: { client: 'Diretoria', tipo: 'Incidente', imp: 1, urg: 2, tags: 'mensal, sla', summary: 'Tudo certo.' },
+        sections: [
+          { type: 'text', title: 'Análise', text: '# Título\n- item' },
+          { type: 'items', title: 'Ocorrências', items: [{ title: 'Queda', tipo: 'Incidente', imp: 1, urg: 1, status: 'Resolvido', due: '2026-12-10' }, { title: 'x', tipo: 'Inválido', imp: 9 }] },
+          { type: 'table', head: ['A', 'B'], rows: [['1', '2', 'sobra'], ['3']] },
+          { type: 'desconhecido', text: 'vira texto' },
+        ],
+      };
+      const { id, code } = await s.createReport({ title: 'Fechamento de dezembro', space_id: 1, doc }, 'Vinícius');
+      assert.equal(code, 'REL-0001');
+      const r = await s.report(id);
+      assert.equal(r.project, 'Radar de Talentos');
+      assert.equal(r.version, 1);
+      assert.deepEqual(r.doc.meta.tags, ['mensal', 'sla']);
+      assert.equal(r.doc.sections[1].items[1].tipo, 'Incidente'); // tipo ITIL inválido vira o padrão
+      assert.equal(r.doc.sections[1].items[1].imp, 3);
+      assert.deepEqual(r.doc.sections[2].rows, [['1', '2'], ['3', '']]);
+      assert.equal(r.doc.sections[3].type, 'text');
+
+      const v2 = await s.updateReport(id, { base_version: 1, title: 'Fechamento 12/2026', status: 'review', doc: { ...r.doc, meta: { ...r.doc.meta, summary: 'Revisado.' } } }, 'Naila');
+      assert.equal(v2.version, 2);
+      await assert.rejects(s.updateReport(id, { base_version: 1, title: 'velho' }, 'Vinícius'), e => e.status === 409);
+      const vs = await s.reportVersions(id);
+      assert.deepEqual(vs.map(v => v.version), [1]);
+      await s.restoreReportVersion(id, vs[0].id, 'Vinícius');
+      const back = await s.report(id);
+      assert.equal(back.version, 3);
+      assert.equal(back.title, 'Fechamento de dezembro');
+      assert.equal(back.doc.meta.summary, 'Tudo certo.');
+      assert.equal(back.status, 'review'); // restaurar volta o conteúdo, não o status
+
+      const cp = await s.duplicateReport(id, {}, 'Vinícius');
+      assert.equal(cp.code, 'REL-0002');
+      const mod = await s.duplicateReport(id, { template: true, title: 'Modelo mensal' }, 'Vinícius');
+      assert.equal(mod.code, 'MOD');
+      assert.equal((await s.report(mod.id)).template, true);
+
+      const pkg = { format: 'dav-relatorio', version: 1, report: { title: back.title, doc: back.doc } };
+      const imp = await s.importReport({ package: pkg, space_id: null }, 'Vinícius');
+      assert.equal((await s.report(imp.id)).space_id, null);
+      await assert.rejects(s.importReport({ package: { format: 'outro' } }, 'x'), e => e.status === 400);
+
+      const big = 'A'.repeat(1_400_000);
+      const imgs = Array.from({ length: 4 }, () => ({ type: 'image', data: big, mime: 'image/png' }));
+      await assert.rejects(s.createReport({ title: 'grande', doc: { sections: imgs } }, 'x'), e => e.status === 400);
+
+      const list = await s.reportList({ role: 'admin' });
+      assert.equal(list.length, 4);
+      assert.equal(list.find(x => x.id === id).client, 'Diretoria');
+      // Excluir o espaço mantém o relatório como geral.
+      await s.createSpace({ name: 'Outro' }, 'x');
+      await s.deleteSpace(1, 'x');
+      assert.equal((await s.report(id)).space_id, null);
+      await s.deleteReport(id, 'x');
+      await assert.rejects(s.report(id), e => e.status === 404);
+      assert.equal((await s.reportVersions(id)).length, 0);
+    });
+  });
+}
+
+describe('relatórios de projeto · acesso', () => {
+  test('convidado só vê relatórios dos projetos liberados; somente visualização não edita', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const adm = { 'x-user': encodeURIComponent('Vinícius') };
+      const sp2 = (await (await fetch(`${base}/spaces`, json('POST', { name: 'Projeto B' }, adm))).json()).id;
+      const a = await (await fetch(`${base}/reports`, json('POST', { title: 'Do Radar', space_id: 1, doc: { sections: [{ type: 'text', text: 'oi' }] } }, adm))).json();
+      const b = await (await fetch(`${base}/reports`, json('POST', { title: 'Do B', space_id: sp2 }, adm))).json();
+      await fetch(`${base}/reports`, json('POST', { title: 'Geral' }, adm));
+      const st = await (await fetch(`${base}/state`, { headers: adm })).json();
+      assert.equal(st.reports.length, 3);
+      assert.equal(st.reports.find(r => r.id === a.id).project, 'Radar de Talentos');
+
+      const vera = (await (await fetch(`${base}/users`, json('POST', { name: 'Vera', role: 'viewer', email: 'vera@x.com' }, adm))).json()).id;
+      await fetch(`${base}/users/${vera}/spaces`, json('PUT', { spaces: [1] }, adm));
+      const v = { 'x-user': 'Vera' };
+      const sv = await (await fetch(`${base}/state`, { headers: v })).json();
+      assert.deepEqual(sv.reports.map(r => r.title), ['Do Radar']);
+      assert.equal((await fetch(`${base}/reports/${a.id}`, { headers: v })).status, 200);
+      assert.equal((await fetch(`${base}/reports/${b.id}`, { headers: v })).status, 404);
+      assert.equal((await fetch(`${base}/reports/${a.id}`, json('PATCH', { title: 'x' }, v))).status, 403);
+      assert.equal((await fetch(`${base}/reports/${a.id}/versions`, { headers: v })).status, 200);
+      // Conflito de versão pela API.
+      assert.equal((await fetch(`${base}/reports/${a.id}`, json('PATCH', { base_version: 1, title: 'ok' }, adm))).status, 200);
+      assert.equal((await fetch(`${base}/reports/${a.id}`, json('PATCH', { base_version: 1, title: 'velho' }, adm))).status, 409);
+      // E-mail aceita Word.
+      const sent = [];
+      s.mailer = m => { sent.push(m); };
+      const docx = { filename: 'REL-0001.docx', content: Buffer.from('PK').toString('base64') };
+      const r = await fetch(`${base}/reports/email`, json('POST', { to: 'a@x.com', subject: 'REL-0001', files: [docx], label: 'Relatório de projeto' }, adm));
+      assert.equal(r.status, 200);
+      assert.match(sent[0].html, /Relatório de projeto/);
+    } finally { server.close(); }
+  });
+});

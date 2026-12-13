@@ -3,11 +3,22 @@
 import { readSeed } from './db.js';
 import { RADAR_STATUSES, TCOL } from '../../shared/domain.js';
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
+
+// Relatórios de projeto (avulsos, sem ligação com tarefas) e as versões anteriores de cada um.
+const REPORT_TABLES = ID => [
+  `CREATE TABLE IF NOT EXISTS reports (id ${ID}, code TEXT NOT NULL, space_id BIGINT, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+    template INTEGER NOT NULL DEFAULT 0, kind TEXT, doc TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+    created_at BIGINT, created_by TEXT, updated_at BIGINT, updated_by TEXT)`,
+  `CREATE TABLE IF NOT EXISTS report_versions (id ${ID}, report_id BIGINT NOT NULL, version INTEGER NOT NULL, at BIGINT, author TEXT,
+    title TEXT, status TEXT, doc TEXT NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS report_versions_r ON report_versions(report_id, version)',
+];
 
 const T = dialect => {
   const ID = dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
   return [
+    ...REPORT_TABLES(ID),
     `CREATE TABLE IF NOT EXISTS cfg (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS users (id ${ID}, name TEXT NOT NULL, email TEXT UNIQUE, pass_hash TEXT, role TEXT NOT NULL DEFAULT 'member',
       color TEXT, active INTEGER NOT NULL DEFAULT 1, created_at BIGINT, invite_only INTEGER NOT NULL DEFAULT 0, notify_email INTEGER NOT NULL DEFAULT 0)`,
@@ -130,7 +141,9 @@ export async function migrate(db, store) {
     // v5 → v6: convidados só veem os projetos (espaços) liberados (space_members).
     // v6 → v7: vínculo com sistemas externos (alerta do DevCentral → tarefa).
     // v7 → v8: solicitações vindas de sistemas externos (proposta de manutenção do DevCentral).
-    if (version >= 2 && version <= 7) {
+    // v8 → v9: relatórios de projeto (avulsos) e as versões de cada um.
+    if (version >= 2 && version <= 8) {
+      for (const sql of REPORT_TABLES(db.dialect === 'pg' ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT')) await t.exec(sql);
       await t.exec('CREATE TABLE IF NOT EXISTS external_links (source TEXT NOT NULL, external_id TEXT NOT NULL, task_id TEXT NOT NULL, created_at BIGINT, PRIMARY KEY (source, external_id))');
       await t.exec('CREATE TABLE IF NOT EXISTS space_members (space_id BIGINT NOT NULL, user_id BIGINT NOT NULL, PRIMARY KEY (space_id, user_id))');
       // Quem já era convidado continua vendo o que via (todos os espaços existentes).

@@ -7,12 +7,14 @@ import {
   applyStatus, prio, statusOf, statusesOf, TIPOS, VAL, OUT_OF_SCOPE, PRIO_IMPURG, DEFAULT_STATUSES, RADAR_STATUSES, currentStage,
 } from '../../shared/domain.js';
 import { migrate, upgradeState, userColor } from './schema.js';
+import { cleanDoc, REPORT_STATUS, FORMAT } from '../../shared/reportdoc.js';
 
 const n = v => (v === undefined ? null : v);
 const MAX_SNAPSHOTS = 40;
 const ROLES = ['admin', 'member', 'guest', 'viewer'];
 export const RESTRICTED = ['guest', 'viewer']; // só veem os espaços liberados (space_members)
 const MAX_FILE = 4 * 1024 * 1024;
+const MAX_REPORT_VERSIONS = 40;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
@@ -549,6 +551,7 @@ export class Store {
       await q.run('DELETE FROM folders WHERE space_id = ?', [id]);
       await q.run('DELETE FROM tags WHERE space_id = ?', [id]);
       await q.run('DELETE FROM pages WHERE space_id = ?', [id]);
+      await q.run('UPDATE reports SET space_id = NULL WHERE space_id = ?', [id]); // relatórios ficam como gerais
       await q.run('DELETE FROM spaces WHERE id = ?', [id]);
     }, { kind: 'delete' });
   }
@@ -1102,6 +1105,124 @@ export class Store {
   async reset(author) {
     const { readSeed } = await import('./db.js');
     await this.mutate('Restaurado o conteúdo original da ata', author, q => this.replaceState(q, readSeed().state), { kind: 'import' });
+  }
+
+  // ======================= relatórios de projeto (avulsos) =======================
+  // Documentos independentes de tarefas, ligados a um projeto (espaço) ou gerais (space_id nulo).
+  // Cada gravação guarda a versão anterior em report_versions (até MAX_REPORT_VERSIONS por relatório).
+  reportRow(r, spaces) {
+    return {
+      id: +r.id, code: r.code, space_id: r.space_id == null ? null : +r.space_id, project: r.space_id == null ? '' : spaces?.get(+r.space_id) || '',
+      title: r.title, status: r.status, template: !!r.template, kind: r.kind || '', version: +r.version,
+      created_at: r.created_at, created_by: r.created_by, updated_at: r.updated_at, updated_by: r.updated_by,
+    };
+  }
+  /** Lista (sem o conteúdo) do que a pessoa pode ver: convidado só vê relatórios dos projetos liberados. */
+  async reportList(user) {
+    const allowed = await this.allowedSpaces(user);
+    const spaces = new Map((await this.db.all('SELECT id, name FROM spaces')).map(s => [+s.id, s.name]));
+    const rows = await this.db.all('SELECT id, code, space_id, title, status, template, kind, version, created_at, created_by, updated_at, updated_by, doc FROM reports ORDER BY updated_at DESC, id DESC');
+    return rows
+      .filter(r => !allowed || (r.space_id != null && allowed.has(+r.space_id) && !r.template))
+      .map(r => {
+        let meta = {};
+        try { meta = JSON.parse(r.doc).meta || {}; } catch { /* documento antigo */ }
+        return { ...this.reportRow(r, spaces), client: meta.client || '', tipo: meta.tipo || '', imp: meta.imp, urg: meta.urg, tags: meta.tags || [], from: meta.from || '', to: meta.to || '' };
+      });
+  }
+  async report(id, user) {
+    const r = await this.db.get('SELECT * FROM reports WHERE id = ?', [int(id)]);
+    if (!r) throw notFound('Relatório não encontrado.');
+    const allowed = await this.allowedSpaces(user);
+    if (allowed && (r.space_id == null || !allowed.has(+r.space_id) || r.template)) throw notFound('Relatório não encontrado.');
+    const sp = r.space_id == null ? null : await this.db.get('SELECT name FROM spaces WHERE id = ?', [r.space_id]);
+    return { ...this.reportRow(r, new Map(sp ? [[+r.space_id, sp.name]] : [])), doc: JSON.parse(r.doc) };
+  }
+  async reportSpace(v) {
+    const sid = int(v);
+    if (sid == null) return null;
+    if (!(await this.db.get('SELECT id FROM spaces WHERE id = ?', [sid]))) throw notFound('Projeto (espaço) não encontrado.');
+    return sid;
+  }
+  async nextReportCode(q) {
+    const r = await q.get("SELECT value FROM cfg WHERE key = 'report_seq'");
+    const seq = (r ? +r.value : 0) + 1;
+    await q.run(UPSERT_CFG, ['report_seq', String(seq)]);
+    return 'REL-' + String(seq).padStart(4, '0');
+  }
+  async createReport(body, author) {
+    const title = str(body.title, 160) || 'Relatório sem título';
+    const space = await this.reportSpace(body.space_id);
+    const doc = cleanDoc(body.doc || {});
+    const status = REPORT_STATUS.some(s => s.k === body.status) ? body.status : 'draft';
+    const template = body.template ? 1 : 0;
+    let id, code;
+    await this.mutate(`${template ? 'Modelo de relatório' : 'Relatório'} criado: ${title}`, author, async q => {
+      code = template ? 'MOD' : await this.nextReportCode(q);
+      const now = Date.now();
+      id = (await q.get(`INSERT INTO reports (code, space_id, title, status, template, kind, doc, version, created_at, created_by, updated_at, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?) RETURNING id`, [code, space, title, status, template, str(body.kind, 30) || null, JSON.stringify(doc), now, n(author), now, n(author)])).id;
+    }, { kind: 'report', snapshot: false });
+    return { id: +id, code };
+  }
+  /** Grava título/projeto/status/conteúdo. base_version evita sobrescrever a edição de outra pessoa. */
+  async updateReport(id, body, author) {
+    const r = await this.db.get('SELECT * FROM reports WHERE id = ?', [int(id)]);
+    if (!r) throw notFound('Relatório não encontrado.');
+    if (body.base_version != null && +body.base_version !== +r.version) {
+      throw new HttpError(409, `${r.updated_by || 'Outra pessoa'} salvou este relatório enquanto você editava (versão ${r.version}). Recarregue para ver a versão atual.`);
+    }
+    const title = body.title !== undefined ? str(body.title, 160) || r.title : r.title;
+    const space = body.space_id !== undefined ? await this.reportSpace(body.space_id) : r.space_id;
+    const status = body.status !== undefined ? (REPORT_STATUS.some(s => s.k === body.status) ? body.status : r.status) : r.status;
+    const doc = body.doc !== undefined ? JSON.stringify(cleanDoc(body.doc)) : r.doc;
+    const version = +r.version + 1;
+    const what = status !== r.status ? ` → ${REPORT_STATUS.find(s => s.k === status).n}` : '';
+    await this.mutate(`Relatório ${r.code} salvo (v${version})${what}: ${title}`, author, async q => {
+      await q.run('INSERT INTO report_versions (report_id, version, at, author, title, status, doc) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [r.id, r.version, r.updated_at, n(r.updated_by), r.title, r.status, r.doc]);
+      await q.run('DELETE FROM report_versions WHERE report_id = ? AND version <= ?', [r.id, version - 1 - MAX_REPORT_VERSIONS]);
+      await q.run('UPDATE reports SET title = ?, space_id = ?, status = ?, doc = ?, version = ?, updated_at = ?, updated_by = ? WHERE id = ?',
+        [title, space, status, doc, version, Date.now(), n(author), r.id]);
+    }, { kind: 'report', snapshot: false });
+    return { version };
+  }
+  async deleteReport(id, author) {
+    const r = await this.db.get('SELECT id, code, title FROM reports WHERE id = ?', [int(id)]);
+    if (!r) throw notFound('Relatório não encontrado.');
+    await this.mutate(`Relatório excluído: ${r.code} ${r.title}`, author, async q => {
+      await q.run('DELETE FROM report_versions WHERE report_id = ?', [r.id]);
+      await q.run('DELETE FROM reports WHERE id = ?', [r.id]);
+    }, { kind: 'delete', snapshot: false });
+  }
+  /** Cópia (novo código, versão 1). Com template=true vira modelo; de um modelo sai um relatório. */
+  async duplicateReport(id, body, author) {
+    const r = await this.report(id);
+    return this.createReport({
+      title: str(body.title, 160) || (r.template && !body.template ? r.title : `${r.title} (cópia)`),
+      space_id: body.space_id !== undefined ? body.space_id : r.space_id, doc: r.doc, kind: r.kind, template: !!body.template,
+    }, author);
+  }
+  async reportVersions(id) {
+    return (await this.db.all('SELECT id, version, at, author, title, status FROM report_versions WHERE report_id = ? ORDER BY version DESC', [int(id)]))
+      .map(v => ({ id: +v.id, version: +v.version, at: v.at, author: v.author, title: v.title, status: v.status }));
+  }
+  async reportVersion(id, vid) {
+    const v = await this.db.get('SELECT * FROM report_versions WHERE report_id = ? AND id = ?', [int(id), int(vid)]);
+    if (!v) throw notFound('Versão não encontrada.');
+    return { id: +v.id, version: +v.version, at: v.at, author: v.author, title: v.title, status: v.status, doc: JSON.parse(v.doc) };
+  }
+  /** Volta o conteúdo de uma versão anterior (vira uma versão nova; nada se perde). */
+  async restoreReportVersion(id, vid, author) {
+    const v = await this.reportVersion(id, vid);
+    return this.updateReport(id, { title: v.title, doc: v.doc }, author);
+  }
+  /** Pacote exportado (.dav-relatorio.json) → relatório novo. O projeto é escolhido por quem importa. */
+  async importReport(body, author) {
+    const pkg = body.package || {};
+    if (pkg.format !== FORMAT) throw bad('Arquivo não é um relatório exportado pelo sistema (.dav-relatorio.json).');
+    const rep = pkg.report || {};
+    return this.createReport({ title: rep.title, space_id: body.space_id ?? null, status: 'draft', kind: rep.kind, doc: rep.doc, template: !!body.template }, author);
   }
 
   // ======================= pessoas (contas) =======================
