@@ -199,9 +199,9 @@ export default function App() {
           <a className={'nitem ' + (route.kind === 'home' ? 'on' : '')} href="#/home"><I n="home" />Início</a>
           <a className={'nitem ' + (route.kind === 'inbox' ? 'on' : '')} href="#/inbox"><I n="inbox" />Caixa de entrada{unread > 0 && <span className="pill">{unread}</span>}</a>
           <a className={'nitem ' + (route.kind === 'atividade' ? 'on' : '')} href="#/atividade"><I n="pulse" />Atividade</a>
-          <a className={'nitem ' + (route.kind === 'relatorios' || route.kind === 'r' ? 'on' : '')} href="#/relatorios"><I n="report" />Relatórios de projeto{(S.reports || []).filter(r => !r.template).length > 0 && <span className="cnt">{(S.reports || []).filter(r => !r.template).length}</span>}</a>
           <a className={'nitem ' + (route.kind === 'pessoas' ? 'on' : '')} href="#/pessoas"><I n="people" />Pessoas<span className="cnt">{S.users.filter(u => u.active).length}</span></a>
         </div>
+        <ReportsNav route={route} S={S} guest={guest} openActivity={() => setModal({ kind: 'report', scope: 'all' })} />
         <div className="side-scroll">
           <div className="sec-h">Espaços
             {!guest && <button className="ibtn" title="Novo espaço" onClick={() => setModal({ kind: 'space' })}><I n="plus" /></button>}
@@ -303,7 +303,7 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
   const k = route.kind;
   if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} setModal={setModal} /></>;
   if (k === 'atividade') return <>{top(<b>Atividade da equipe</b>)}<Feed open={open} /></>;
-  if (k === 'relatorios') return <>{top(<b>Relatórios de projeto</b>)}<ReportsPage guest={guest} confirm={confirm} /></>;
+  if (k === 'relatorios') return <>{top(<><a href="#/relatorios">Relatórios de projeto</a>{route.a === 'modelos' && <><span className="sep">/</span><b>Modelos salvos</b></>}</>)}<ReportsPage key={route.a === 'modelos' ? 'tpl' : 'rep'} view={route.a} guest={guest} confirm={confirm} /></>;
   if (k === 'r') {
     const r = (S.reports || []).find(x => x.id === +route.a);
     return (
@@ -395,6 +395,28 @@ function Toast({ toast, setToast, undo }) {
       <span>{toast.msg}</span>
       {toast.undo && <button onClick={() => { setToast(null); undo(); }}>Desfazer</button>}
       <button onClick={() => setToast(null)} aria-label="Fechar" style={{ color: '#aaa' }}><I n="x" size={14} /></button>
+    </div>
+  );
+}
+
+// Menu fixo dos relatórios na lateral esquerda: relatórios de projeto (avulsos), novo, importar, modelos e o relatório de atividades.
+function ReportsNav({ route, S, guest, openActivity }) {
+  const all = S.reports || [];
+  const reps = all.filter(r => !r.template), tpls = all.filter(r => r.template);
+  const cur = route.kind === 'r' ? all.find(r => r.id === +route.a) : null;
+  const on = v => (v ? ' on' : '');
+  const recent = [...reps].sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0)).slice(0, 3);
+  return (
+    <div className="side-nav rp-nav" aria-label="Relatórios">
+      <div className="rp-nav-h">Relatórios</div>
+      <a className={'nitem' + on((route.kind === 'relatorios' && !route.a) || (cur && !cur.template))} href="#/relatorios"><I n="report" />Relatórios de projeto{reps.length > 0 && <span className="cnt">{reps.length}</span>}</a>
+      {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'novo')} href="#/relatorios/novo"><I n="plus" />Novo relatório</a>}
+      {!guest && <a className={'nitem sub' + on(route.kind === 'relatorios' && route.a === 'importar')} href="#/relatorios/importar"><I n="upload" />Importar arquivo</a>}
+      {!guest && <a className={'nitem sub' + on((route.kind === 'relatorios' && route.a === 'modelos') || cur?.template)} href="#/relatorios/modelos"><I n="files" />Modelos salvos{tpls.length > 0 && <span className="cnt">{tpls.length}</span>}</a>}
+      {recent.map(r => (
+        <a key={r.id} className={'nitem sub rp-nav-rec' + on(cur?.id === r.id)} href={'#/r/' + r.id} title={r.title}><span className="rp-nav-code">{r.code}</span><span className="lbl">{r.title}</span></a>
+      ))}
+      <button className="nitem" onClick={openActivity} title="Relatório das tarefas (PDF ou Excel)"><I n="chart" />Relatório de atividades</button>
     </div>
   );
 }
