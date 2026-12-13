@@ -23,7 +23,7 @@ export default function ReportEditor({ id, guest, confirm }) {
   const [conflict, setConflict] = useState('');
   const [err, setErr] = useState('');
   const [auto, setAuto] = useState(() => localStorage.getItem(AUTO_KEY) !== '0');
-  const [panel, setPanel] = useState('export');
+  const [panel, setPanel] = useState(() => localStorage.getItem('dav-rp-panel') || 'outline');
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState('');
   const [open, setOpen] = useState({});
@@ -102,6 +102,56 @@ export default function ReportEditor({ id, guest, confirm }) {
   return (
     <div className="content">
       <div className="rp-ed">
+        {/* ---------- menu fixo à esquerda ---------- */}
+        <aside className="rp-side">
+          <div className="rp-card">
+            <div className="rp-save">
+              <span className={'rp-dot ' + (saving ? 'busy' : dirty ? 'dirty' : 'ok')} />
+              <span className="note" style={{ flex: 1 }}>{saving ? 'Salvando…' : dirty ? 'Alterações não salvas' : `Salvo · v${rep.version} · ${timeAgo(rep.updated_at, now)}`}</span>
+              {!ro && <button className="btn sm pri" disabled={saving || !!conflict} onClick={() => save(true)} title="Ctrl+S">Salvar</button>}
+            </div>
+            {!ro && <label className="ck-line" style={{ marginTop: 8 }}><input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); }} />Salvar automaticamente</label>}
+            <label className="fld" style={{ marginTop: 10 }}><span>Status</span>
+              <select className="inp" disabled={ro} value={draft.status} onChange={e => setTop({ status: e.target.value })} style={{ color: st.c, fontWeight: 700 }}>
+                {REPORT_STATUS.map(s2 => <option key={s2.k} value={s2.k}>{s2.n}</option>)}
+              </select>
+            </label>
+            <p className="note" style={{ margin: '6px 0 0' }}>Rascunho e em revisão saem com marca d'água no PDF.</p>
+          </div>
+
+          <nav className="rp-menu" aria-label="Menu do relatório">
+            {[['outline', 'list', 'Estrutura', secs.length], ['export', 'download', 'Exportar'], ['email', 'send', 'Enviar por e-mail'], ['versions', 'history', 'Versões', 'v' + rep.version]].map(([k, ic, n, c]) => (
+              <button key={k} className={panel === k ? 'on' : ''} onClick={() => { setPanel(k); localStorage.setItem('dav-rp-panel', k); }}><I n={ic} size={15} /><span>{n}</span>{c != null && <small>{c}</small>}</button>
+            ))}
+            <a href="#/relatorios"><I n="report" size={15} /><span>Todos os relatórios</span></a>
+          </nav>
+
+          {panel === 'export' && (
+            <div className="rp-card rp-exports">
+              <button className="btn" disabled={!!busy} onClick={doPreview}><I n="eye" size={14} />{busy === 'preview' ? 'Gerando prévia…' : 'Pré-visualizar PDF'}</button>
+              {EXPORTS.map(e => (
+                <button key={e.k} className="rp-exp" disabled={!!busy} onClick={() => doExport(e.k)}>
+                  <I n={e.icon} size={16} /><span><b>{busy === e.k ? 'Gerando…' : e.n}</b><small>{e.d}</small></span><I n="download" size={14} />
+                </button>
+              ))}
+              {!ro && !rep.template && <button className="btn sm ghost" onClick={() => api.duplicateReport(rep.id, { template: true, title: draft.title }).then(() => { reload(); notify('Modelo salvo: use em "Novo relatório"'); }).catch(e => notify(e.message, { error: true }))}><I n="files" size={14} />Salvar como modelo</button>}
+              {!ro && <button className="btn sm ghost" onClick={() => api.duplicateReport(rep.id).then(r => { reload(); go('r/' + r.id); notify('Cópia criada'); }).catch(e => notify(e.message, { error: true }))}><I n="copy" size={14} />Duplicar relatório</button>}
+            </div>
+          )}
+          {panel === 'email' && <EmailPanel R={R} ro={ro} />}
+          {panel === 'versions' && <VersionsPanel id={rep.id} version={rep.version} ro={ro} dirty={dirty} confirm={confirm} onRestored={load} />}
+          {panel === 'outline' && (
+            <div className="rp-card rp-outline">
+              {secs.map((s, i) => (
+                <button key={s.key} onClick={() => document.getElementById('sec-' + s.key)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  <I n={sectionType(s.type).icon} size={13} /><span>{s.title || sectionType(s.type).n}</span><small>{i + 1}</small>
+                </button>
+              ))}
+              <p className="note" style={{ margin: '8px 0 0' }}>No fim do documento sai sempre a seção “Metodologia: gestão por SLA (ITIL)”.</p>
+            </div>
+          )}
+          {err && <p className="err">{err}</p>}
+        </aside>
         <div className="rp-doc">
           {conflict && (
             <div className="rp-banner bad"><I n="warn" size={16} /><span>{conflict}</span>
@@ -169,55 +219,6 @@ export default function ReportEditor({ id, guest, confirm }) {
           </fieldset>
         </div>
 
-        {/* ---------- painel lateral ---------- */}
-        <aside className="rp-side">
-          <div className="rp-card">
-            <div className="rp-save">
-              <span className={'rp-dot ' + (saving ? 'busy' : dirty ? 'dirty' : 'ok')} />
-              <span className="note" style={{ flex: 1 }}>{saving ? 'Salvando…' : dirty ? 'Alterações não salvas' : `Salvo · v${rep.version} · ${timeAgo(rep.updated_at, now)}`}</span>
-              {!ro && <button className="btn sm pri" disabled={saving || !!conflict} onClick={() => save(true)} title="Ctrl+S">Salvar</button>}
-            </div>
-            {!ro && <label className="ck-line" style={{ marginTop: 8 }}><input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); }} />Salvar automaticamente</label>}
-            <label className="fld" style={{ marginTop: 10 }}><span>Status</span>
-              <select className="inp" disabled={ro} value={draft.status} onChange={e => setTop({ status: e.target.value })} style={{ color: st.c, fontWeight: 700 }}>
-                {REPORT_STATUS.map(s2 => <option key={s2.k} value={s2.k}>{s2.n}</option>)}
-              </select>
-            </label>
-            <p className="note" style={{ margin: '6px 0 0' }}>Rascunho e em revisão saem com marca d'água no PDF.</p>
-          </div>
-
-          <div className="seg rp-tabs">
-            {[['export', 'Exportar'], ['email', 'E-mail'], ['versions', 'Versões'], ['outline', 'Estrutura']].map(([k, n]) => (
-              <button key={k} className={panel === k ? 'on' : ''} onClick={() => setPanel(k)}>{n}</button>
-            ))}
-          </div>
-
-          {panel === 'export' && (
-            <div className="rp-card rp-exports">
-              <button className="btn" disabled={!!busy} onClick={doPreview}><I n="eye" size={14} />{busy === 'preview' ? 'Gerando prévia…' : 'Pré-visualizar PDF'}</button>
-              {EXPORTS.map(e => (
-                <button key={e.k} className="rp-exp" disabled={!!busy} onClick={() => doExport(e.k)}>
-                  <I n={e.icon} size={16} /><span><b>{busy === e.k ? 'Gerando…' : e.n}</b><small>{e.d}</small></span><I n="download" size={14} />
-                </button>
-              ))}
-              {!ro && !rep.template && <button className="btn sm ghost" onClick={() => api.duplicateReport(rep.id, { template: true, title: draft.title }).then(() => { reload(); notify('Modelo salvo: use em "Novo relatório"'); }).catch(e => notify(e.message, { error: true }))}><I n="files" size={14} />Salvar como modelo</button>}
-              {!ro && <button className="btn sm ghost" onClick={() => api.duplicateReport(rep.id).then(r => { reload(); go('r/' + r.id); notify('Cópia criada'); }).catch(e => notify(e.message, { error: true }))}><I n="copy" size={14} />Duplicar relatório</button>}
-            </div>
-          )}
-          {panel === 'email' && <EmailPanel R={R} ro={ro} />}
-          {panel === 'versions' && <VersionsPanel id={rep.id} version={rep.version} ro={ro} dirty={dirty} confirm={confirm} onRestored={load} />}
-          {panel === 'outline' && (
-            <div className="rp-card rp-outline">
-              {secs.map((s, i) => (
-                <button key={s.key} onClick={() => document.getElementById('sec-' + s.key)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-                  <I n={sectionType(s.type).icon} size={13} /><span>{s.title || sectionType(s.type).n}</span><small>{i + 1}</small>
-                </button>
-              ))}
-              <p className="note" style={{ margin: '8px 0 0' }}>No fim do documento sai sempre a seção “Metodologia: gestão por SLA (ITIL)”.</p>
-            </div>
-          )}
-          {err && <p className="err">{err}</p>}
-        </aside>
       </div>
 
       {preview && (

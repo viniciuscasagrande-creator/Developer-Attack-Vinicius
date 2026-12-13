@@ -13,21 +13,24 @@ import { ACCEPT, readReportFile } from './io.js';
 
 const KEY = 'dav-rp-filters';
 
-export default function ReportsPage({ guest, confirm }) {
+export default function ReportsPage({ view, guest, confirm }) {
   const { S, act, now } = useApp();
   const [f, setF] = useState(() => { try { return { q: '', space: 'all', status: 'all', tab: 'reports', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { q: '', space: 'all', status: 'all', tab: 'reports' }; } });
   const set = p => setF(x => { const n = { ...x, ...p }; localStorage.setItem(KEY, JSON.stringify({ ...n, q: '' })); return n; });
-  const [dlg, setDlg] = useState(null);
+  // A aba e as janelas vêm do menu lateral (rota): #/relatorios, #/relatorios/modelos, #/relatorios/novo, #/relatorios/importar.
+  const tab = view === 'modelos' && !guest ? 'templates' : 'reports';
+  const dlg = guest ? null : view === 'novo' ? 'new' : view === 'importar' ? 'import' : null;
+  const setDlg = k => go(k === 'new' ? 'relatorios/novo' : k === 'import' ? 'relatorios/importar' : tab === 'templates' ? 'relatorios/modelos' : 'relatorios');
   const all = S.reports || [];
   const reports = all.filter(r => !r.template), templates = all.filter(r => r.template);
 
   const rows = useMemo(() => {
     const q = f.q.trim().toLowerCase();
-    return (f.tab === 'templates' ? templates : reports).filter(r =>
+    return (tab === 'templates' ? templates : reports).filter(r =>
       (f.space === 'all' || (f.space === 'none' ? r.space_id == null : r.space_id === +f.space))
-      && (f.status === 'all' || r.status === f.status)
+      && (tab === 'templates' || f.status === 'all' || r.status === f.status)
       && (!q || [r.code, r.title, r.project, r.client, r.tipo, ...(r.tags || [])].join(' ').toLowerCase().includes(q)));
-  }, [f, reports, templates]);
+  }, [f, tab, reports, templates]);
 
   const count = k => reports.filter(r => r.status === k).length;
   const menu = r => [
@@ -41,11 +44,10 @@ export default function ReportsPage({ guest, confirm }) {
   return (
     <div className="content">
       <div className="pad rp-page">
-        <div className="rp-hero">
-          <img src="/brand/shield-64.png" alt="" width={44} height={44} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2>Relatórios de projeto</h2>
-            <p className="note">Relatórios independentes das tarefas e ordens de serviço, ligados a um projeto. Saem no padrão Developer-Attack-Vinicius (logo, SLA · ITIL) em PDF, Word e Excel, e podem ser exportados e importados.</p>
+        <div className="rp-head-row">
+          <div style={{ minWidth: 0 }}>
+            <h2>{tab === 'templates' ? 'Modelos salvos' : 'Relatórios de projeto'}</h2>
+            <p className="note">{tab === 'templates' ? 'Modelos para criar relatórios novos com a mesma estrutura.' : 'Independentes das tarefas e ordens de serviço, ligados a um projeto. Saem com a logo e a gestão por SLA (ITIL) em PDF, Word e Excel.'}</p>
           </div>
           {!guest && <div className="row-gap">
             <button className="btn" onClick={() => setDlg('import')}><I n="upload" size={15} />Importar arquivo</button>
@@ -53,28 +55,23 @@ export default function ReportsPage({ guest, confirm }) {
           </div>}
         </div>
 
-        <div className="rp-kpis">
-          <div><b>{reports.length}</b><span>relatórios</span></div>
-          {REPORT_STATUS.map(s => <button key={s.k} className={f.status === s.k ? 'on' : ''} onClick={() => set({ status: f.status === s.k ? 'all' : s.k, tab: 'reports' })}><b style={{ color: s.c }}>{count(s.k)}</b><span>{s.n}</span></button>)}
-          <div><b>{templates.length}</b><span>modelos salvos</span></div>
-        </div>
+        {tab === 'reports' && <div className="rp-kpis">
+          <button className={f.status === 'all' ? 'on' : ''} onClick={() => set({ status: 'all' })}><b>{reports.length}</b><span>Todos</span></button>
+          {REPORT_STATUS.map(s => <button key={s.k} className={f.status === s.k ? 'on' : ''} onClick={() => set({ status: f.status === s.k ? 'all' : s.k })}><b style={{ color: s.c }}>{count(s.k)}</b><span>{s.n}</span></button>)}
+        </div>}
 
         <div className="rp-bar">
-          <div className="seg" role="tablist">
-            <button className={f.tab === 'reports' ? 'on' : ''} onClick={() => set({ tab: 'reports' })}>Relatórios</button>
-            {!guest && <button className={f.tab === 'templates' ? 'on' : ''} onClick={() => set({ tab: 'templates' })}>Modelos salvos</button>}
-          </div>
           <input className="inp" style={{ maxWidth: 280 }} placeholder="Buscar código, título, cliente, tag…" value={f.q} onChange={e => set({ q: e.target.value })} data-search />
           <select className="inp" style={{ width: 'auto' }} value={f.space} onChange={e => set({ space: e.target.value })} aria-label="Projeto">
             <option value="all">Todos os projetos</option>
             <option value="none">Geral (sem projeto)</option>
             {S.spaces.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <select className="inp" style={{ width: 'auto' }} value={f.status} onChange={e => set({ status: e.target.value })} aria-label="Status">
+          {tab === 'reports' && <select className="inp" style={{ width: 'auto' }} value={f.status} onChange={e => set({ status: e.target.value })} aria-label="Status">
             <option value="all">Todos os status</option>
             {REPORT_STATUS.map(s => <option key={s.k} value={s.k}>{s.n}</option>)}
-          </select>
-          <span className="note" style={{ marginLeft: 'auto' }}>{rows.length} de {f.tab === 'templates' ? templates.length : reports.length}</span>
+          </select>}
+          <span className="note" style={{ marginLeft: 'auto' }}>{rows.length} de {tab === 'templates' ? templates.length : reports.length}</span>
         </div>
 
         {!rows.length ? (
@@ -155,7 +152,7 @@ function NewReport({ close, templates }) {
       r = await act(() => api.createReport({ title: t || base.n, space_id: space, kind: tpl, doc: fromTemplate(tpl, { author: S.me?.name || '' }) }), 'Relatório criado', { undoable: false });
     }
     setBusy(false);
-    if (r?.id) { close(); go('r/' + r.id); }
+    if (r?.id) go('r/' + r.id);
   };
   return (
     <Dialog title="Novo relatório de projeto" close={close}>
@@ -211,7 +208,7 @@ function ImportReport({ close }) {
       ? await act(() => api.importReport({ package: { ...got.package, report: { ...got.package.report, title: title.trim() || got.title } }, space_id: space, template: asTpl }), 'Relatório importado', { undoable: false })
       : await act(() => api.createReport({ title: title.trim() || got.title, space_id: space, kind: 'import', doc: got.doc, template: asTpl }), 'Documento importado como relatório', { undoable: false });
     setBusy(false);
-    if (r?.id) { close(); go('r/' + r.id); }
+    if (r?.id) go('r/' + r.id);
   };
   const counts = got ? got.doc.sections.reduce((m, s) => ({ ...m, [s.type]: (m[s.type] || 0) + 1 }), {}) : {};
   const NAMES = { text: 'texto', table: 'tabela', image: 'imagem', items: 'itens ITIL', kpis: 'indicadores', chart: 'gráfico', checklist: 'checklist', signatures: 'assinaturas', pagebreak: 'quebra' };
