@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { inScope, pctDone } from '@shared/domain.js';
 import { useApp } from './store.jsx';
 import { api, getUser, setUser } from './api.js';
 import I from './icons.jsx';
@@ -59,7 +58,7 @@ export default function App() {
 
   const curList = S && route.kind === 'l' ? listById(S, +route.a) : null;
   const newTask = async (extra = {}) => {
-    const lid = extra.list_id || curList?.id || (S.lists.find(l => l.kind === 'radar') || S.lists[0])?.id;
+    const lid = extra.list_id || curList?.id || (route.kind === 's' && S.lists.find(l => l.space_id === +route.a))?.id || S.lists[0]?.id;
     const r = await act(() => api.createTask({ list_id: lid, t: 'Nova tarefa', ...extra }), 'Tarefa criada');
     if (r?.id) setOpenId(r.id);
   };
@@ -78,22 +77,19 @@ export default function App() {
     return () => removeEventListener('keydown', onKey);
   });
 
-  // Título da aba com o andamento da lista principal.
+  // Título da aba: notificações não lidas e a marca (sem vínculo com projeto).
   useEffect(() => {
     if (!S) return;
-    const l = S.lists.find(x => x.kind === 'radar') || S.lists[0];
-    const sc = l ? inScope(tasksOfList(S, l.id)) : [];
     const un = (S.notifications || []).filter(n => !n.read).length;
-    document.title = `${un ? `(${un > 99 ? '99+' : un}) ` : ''}${pctDone(sc)}% · Developer-Attack-Vinicius`;
+    document.title = `${un ? `(${un > 99 ? '99+' : un}) ` : ''}Developer-Attack-Vinicius`;
   }, [S]);
 
-  // Quem só visualiza abre direto na Visão geral do Radar.
+  // Convidado e somente visualização abrem na Torre de Controle (só com os projetos liberados).
   const landed = useRef(false);
   useEffect(() => {
     if (!S || landed.current) return;
     landed.current = true;
-    const l = S.lists.find(x => x.kind === 'radar') || S.lists[0];
-    if (l && ['guest', 'viewer'].includes(S.me?.role) && (!location.hash || location.hash === '#' || location.hash === '#/home')) go(`l/${l.id}/visao`);
+    if (['guest', 'viewer'].includes(S.me?.role) && (!location.hash || location.hash === '#' || location.hash === '#/home')) go('torre');
   }, [S]);
 
   // Link de e-mail: #/t/<id> abre a tarefa.
@@ -126,7 +122,6 @@ export default function App() {
   const unread = (S.notifications || []).filter(n => !n.read).length;
   const isAdmin = me?.role === 'admin';
   const guest = ['guest', 'viewer'].includes(me?.role);
-  const radarL = S.lists.find(x => x.kind === 'radar') || (guest ? S.lists[0] : null);
   const toggle = k => setExpanded(x => ({ ...x, [k]: !(x[k] ?? true) }));
   const isOpen = k => expanded[k] ?? true;
   const running = S.tasks.find(t => t.time.some(e => !e.end && e.user_id === me?.id));
@@ -197,7 +192,6 @@ export default function App() {
         </div>
         <button className="side-search" onClick={() => setPalette(true)}><I n="search" />Buscar…<kbd>Ctrl K</kbd></button>
         <div className="side-nav">
-          {radarL && <a className={'nitem ' + (route.kind === 'l' && +route.a === radarL.id && (route.b || 'visao') === 'visao' ? 'on' : '')} href={`#/l/${radarL.id}/visao`}><I n="chart" />Visão geral</a>}
           <a className={'nitem ' + (route.kind === 'torre' ? 'on' : '')} href="#/torre"><I n="target" />Torre de Controle</a>
           <a className={'nitem ' + (route.kind === 'home' ? 'on' : '')} href="#/home"><I n="home" />Início</a>
           <a className={'nitem ' + (route.kind === 'inbox' ? 'on' : '')} href="#/inbox"><I n="inbox" />Caixa de entrada{unread > 0 && <span className="pill">{unread}</span>}</a>
@@ -274,7 +268,7 @@ export default function App() {
       {/* Celular: barra de navegação inferior */}
       <nav className="mnav" aria-label="Navegação">
         <a href="#/home" className={route.kind === 'home' ? 'on' : ''}><I n="home" /><span>Início</span></a>
-        {radarL && <a href={`#/l/${radarL.id}/visao`} className={route.kind === 'l' && +route.a === radarL.id && (route.b || 'visao') === 'visao' ? 'on' : ''}><I n="chart" /><span>Visão geral</span></a>}
+        <a href="#/torre" className={route.kind === 'torre' ? 'on' : ''}><I n="target" /><span>Torre</span></a>
         <a href="#/inbox" className={route.kind === 'inbox' ? 'on' : ''}><I n="inbox" />{unread > 0 && <i className="mbadge">{unread > 99 ? '99+' : unread}</i>}<span>Caixa</span></a>
         <a href="#/atividade" className={route.kind === 'atividade' ? 'on' : ''}><I n="pulse" /><span>Atividade</span></a>
         <button type="button" className={sideOpen ? 'on' : ''} onClick={() => setSideOpen(true)}><I n="menu" /><span>Menu</span></button>
