@@ -254,6 +254,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.post('/etapas/:id/start', h(async (req, res, store) => ok(res, store, { moved: await store.startEtapa(+req.params.id, who(req)) }), M));
   api.patch('/ac/:id', h(async (req, res, store) => { await store.updateAc(+req.params.id, !!req.body?.ok, who(req)); await ok(res, store); }, M));
   api.patch('/pd/:id', h(async (req, res, store) => { await store.updatePd(+req.params.id, req.body || {}, who(req)); await ok(res, store); }, M));
+  api.put('/tower/alerts/:key', h(async (req, res, store) => { await store.setTowerAlert(req.params.key, req.body || {}, who(req), req.actor); await ok(res, store); }, M));
   api.put('/cfg', h(async (req, res, store) => { await store.updateCfg(req.body || {}, who(req)); await ok(res, store); }, A));
 
   // notificações

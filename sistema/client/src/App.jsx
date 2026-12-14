@@ -299,7 +299,7 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
   );
   const k = route.kind;
   if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} setModal={setModal} /></>;
-  if (k === 'torre') return <>{top(<b>Torre de Controle</b>)}<Tower open={open} /></>;
+  if (k === 'torre') return <>{top(<b>Torre de Controle</b>)}<Tower tab={route.a} open={open} setModal={setModal} prompt={prompt} /></>;
   if (k === 'atividade') return <>{top(<b>Atividade da equipe</b>)}<Feed open={open} /></>;
   if (k === 'relatorios') return <>{top(<><a href="#/relatorios">Relatórios de projeto</a>{route.a === 'modelos' && <><span className="sep">/</span><b>Modelos salvos</b></>}</>)}<ReportsPage key={route.a === 'modelos' ? 'tpl' : 'rep'} view={route.a} guest={guest} confirm={confirm} /></>;
   if (k === 'r') {

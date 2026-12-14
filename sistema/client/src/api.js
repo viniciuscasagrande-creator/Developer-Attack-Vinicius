@@ -65,6 +65,7 @@ export const api = {
   updateAc: (id, ok) => call('PATCH', '/ac/' + id, { ok }),
   updatePd: (id, body) => call('PATCH', '/pd/' + id, body),
   updateCfg: body => call('PUT', '/cfg', body),
+  setTowerAlert: (key, body) => call('PUT', '/tower/alerts/' + encodeURIComponent(key), body),
   devcentralProjects: () => call('GET', '/devcentral/projects'),
   setSpaceDevcentral: (id, project_id) => call('PUT', `/spaces/${id}/devcentral`, { project_id }),
   devcentralSync: () => call('POST', '/devcentral/sync'),

@@ -752,3 +752,42 @@ describe('Torre de Controle (regras)', () => {
     assert.equal(mid.parts.prazo, 50); assert.equal(mid.st, 'att');
   });
 });
+
+describe('Torre de Controle (motor e tratamento de alertas)', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) test(`consolida, trata alerta e guarda histórico · ${name}`, async () => {
+    const { buildTower, executiveSummary, addBiz } = await import('../../shared/tower.js');
+    const s = await Store.open(await engine());
+    const server = await listen(createApp(() => s, { env: {} }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const vini = { 'x-user': encodeURIComponent('Vinícius') };
+    try {
+      const S0 = await s.getState(undefined, { forUser: 1, role: 'admin' });
+      const T = buildTower(S0, { now: Date.now() });
+      assert.equal(T.projects.length, S0.spaces.filter(sp => S0.lists.some(l => l.space_id === sp.id && S0.tasks.some(t => t.list_id === l.id))).length);
+      assert.ok(T.alerts.length > 0 && T.alerts.every(a => /^\d+\|[a-z-]+\|/.test(a.key) && a.deadline >= a.since));
+      assert.match(executiveSummary(T), /Metodologia: gestão por SLA \(ITIL\)/);
+      // prazo de tratamento em horas úteis: sexta 17h + 2 h úteis = segunda 10h
+      const cfg = { h0: 9, h1: 18 };
+      assert.equal(new Date(addBiz(new Date(2026, 11, 11, 17).getTime(), 2, cfg)).toString(), new Date(2026, 11, 14, 10).toString());
+      const key = T.alerts[0].key;
+      assert.equal((await fetch(`${base}/tower/alerts/${encodeURIComponent('x|y')}`, json('PUT', { status: 'ack' }, vini))).status, 400);
+      assert.equal((await fetch(`${base}/tower/alerts/${encodeURIComponent(key)}`, json('PUT', { status: 'zzz' }, vini))).status, 400);
+      let r = await fetch(`${base}/tower/alerts/${encodeURIComponent(key)}`, json('PUT', { status: 'ack', note: 'em análise', title: 'Alerta' }, vini));
+      assert.equal(r.status, 200);
+      await fetch(`${base}/tower/alerts/${encodeURIComponent(key)}`, json('PUT', { status: 'closed', note: 'resolvido' }, vini));
+      const S1 = await s.getState(undefined, { forUser: 1, role: 'admin' });
+      assert.equal(S1.tower.alerts[key].st, 'closed');
+      assert.deepEqual(S1.tower.alerts[key].hist.map(h => h.st), ['ack', 'closed']);
+      assert.equal(buildTower(S1).alerts.find(a => a.key === key).status, 'closed');
+      // convidado sem o espaço não vê nem trata
+      r = await fetch(`${base}/users`, json('POST', { name: 'Visitante', role: 'guest', spaces: [] }, vini));
+      assert.equal((await fetch(`${base}/tower/alerts/${encodeURIComponent(key)}`, json('PUT', { status: 'open' }, { 'x-user': 'Visitante' }))).status, 403);
+      const G = await s.getState(undefined, { forUser: (await s.db.get("SELECT id FROM users WHERE name = 'Visitante'")).id, role: 'guest' });
+      assert.deepEqual(G.tower.alerts, {});
+      // limite WIP
+      assert.equal((await fetch(`${base}/cfg`, json('PUT', { wip: 0 }, vini))).status, 400);
+      assert.equal((await fetch(`${base}/cfg`, json('PUT', { wip: 3 }, vini))).status, 200);
+      assert.equal((await s.cfg()).wip, 3);
+    } finally { server.close(); }
+  });
+});

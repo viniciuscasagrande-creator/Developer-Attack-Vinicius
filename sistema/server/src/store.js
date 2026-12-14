@@ -122,6 +122,9 @@ export class Store {
       const dl = await q.get("SELECT value FROM cfg WHERE key = 'devcentral_links'");
       out.devcentral = { ...(dc ? JSON.parse(dc.value) : {}), links: dl ? JSON.parse(dl.value) : {} };
     }
+    // Torre de Controle: tratamento dos alertas (aberto/em tratamento/encerrado + histórico), só dos espaços visíveis.
+    const ta = await this.towerAlerts(q), vis = new Set(out.spaces.map(s => +s.id));
+    out.tower = { alerts: Object.fromEntries(Object.entries(ta).filter(([k]) => vis.has(+k.split('|')[0]))) };
     if (forUser) {
       out.notifications = (await q.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 200', [forUser]))
         .map(x => ({ id: x.id, at: x.at, kind: x.kind, task_id: x.task_id, txt: x.txt, actor: x.actor, read: !!x.read }));
@@ -1069,8 +1072,35 @@ export class Store {
     const label = body.done !== undefined && done !== p.done ? `Ponto em aberto ${id} ${done ? 'resolvido' : 'reaberto'}` : `Ponto em aberto ${id}: decisão registrada`;
     await this.mutate(label, author, q => q.run('UPDATE pd SET dec = ?, done = ? WHERE id = ?', [dec, done, id]), { kind: 'pendencia' });
   }
+  // ======================= Torre de Controle =======================
+  async towerAlerts(q = this.db) {
+    const r = await q.get("SELECT value FROM cfg WHERE key = 'tower_alerts'");
+    return r ? JSON.parse(r.value) : {};
+  }
+  /** Muda o tratamento de um alerta. Chave: "<espaço>|<origem>|<referência>". status: open | ack (em tratamento) | closed. */
+  async setTowerAlert(key, body, author, actor) {
+    key = str(key, 140);
+    const m = /^(d+)|[a-z-]{2,20}|[w.:-]{1,100}$/.exec(key);
+    if (!m) throw bad('Alerta inválido.');
+    await this.assertSpace(actor, +m[1]);
+    const st = body?.status;
+    if (!['open', 'ack', 'closed'].includes(st)) throw bad('Status do alerta inválido.');
+    const note = str(body?.note, 500), title = str(body?.title, 200);
+    const lab = { open: 'reaberto', ack: 'em tratamento', closed: 'encerrado' }[st];
+    await this.mutate(`Alerta ${lab}: ${title || key}`, author, async q => {
+      const all = await this.towerAlerts(q), at = Date.now();
+      const cur = all[key] || { hist: [] };
+      cur.hist = [...(cur.hist || []), { at, by: author || null, st, note }].slice(-20);
+      Object.assign(cur, { st, note, by: author || null, at, title: title || cur.title || '' });
+      all[key] = cur;
+      const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 500);
+      await q.run(UPSERT_CFG, ['tower_alerts', JSON.stringify(Object.fromEntries(keep))]);
+    }, { kind: 'tower', snapshot: false });
+  }
+
   async updateCfg(body, author) {
     const c = await this.cfg();
+    if (body.wip !== undefined) { const v = parseInt(body.wip, 10); if (!(v >= 1 && v <= 50)) throw bad('O limite WIP vai de 1 a 50.'); c.wip = v; }
     if (body.h0 !== undefined) { const v = parseInt(body.h0, 10); if (v >= 0 && v < 24) c.h0 = v; }
     if (body.h1 !== undefined) { const v = parseInt(body.h1, 10); if (v > 0 && v <= 24) c.h1 = v; }
     if (c.h1 <= c.h0) throw bad('O fim do expediente precisa ser depois do início.');
@@ -1079,7 +1109,7 @@ export class Store {
       if (+s.r > 0) c.sla[p].r = +s.r;
       if (+s.s > 0) c.sla[p].s = +s.s;
     }
-    await this.mutate('Política de SLA alterada', author, q => q.run(UPSERT_CFG, ['settings', JSON.stringify(c)]), { kind: 'sla' });
+    await this.mutate(Object.keys(body).every(k => k === 'wip') ? 'Limite de tarefas simultâneas (WIP) alterado' : 'Política de SLA alterada', author, q => q.run(UPSERT_CFG, ['settings', JSON.stringify(c)]), { kind: 'sla' });
   }
 
   // ======================= notificações =======================

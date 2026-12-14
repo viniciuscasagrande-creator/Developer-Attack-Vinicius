@@ -5,7 +5,7 @@ import { useApp } from '../store.jsx';
 import { Avatar, Empty } from '../ui.jsx';
 import { timeAgo } from '../model.js';
 
-const KIND = { status: ['Status', 'info'], create: ['Nova', 'ok'], delete: ['Exclusão', 'bad'], comment: ['Comentário', 'acc'], etapa: ['Etapa', 'acc'], aceite: ['Aceite', 'ok'], pendencia: ['Pendência', 'warn'], sla: ['SLA', 'warn'], undo: ['Desfazer', ''], import: ['Backup', ''], edit: ['Edição', ''], workspace: ['Estrutura', 'acc'], page: ['Doc', 'info'], time: ['Tempo', ''], people: ['Pessoas', 'acc'] };
+const KIND = { status: ['Status', 'info'], create: ['Nova', 'ok'], delete: ['Exclusão', 'bad'], comment: ['Comentário', 'acc'], etapa: ['Etapa', 'acc'], aceite: ['Aceite', 'ok'], pendencia: ['Pendência', 'warn'], sla: ['SLA', 'warn'], undo: ['Desfazer', ''], import: ['Backup', ''], edit: ['Edição', ''], workspace: ['Estrutura', 'acc'], page: ['Doc', 'info'], time: ['Tempo', ''], people: ['Pessoas', 'acc'], tower: ['Torre', 'warn'] };
 
 export default function Feed({ open }) {
   const { feed, S, now } = useApp();

@@ -44,7 +44,7 @@ export const RESP = { VC: 'Vinícius', NA: 'Naila' };
 export const VAL = [
   ['pendente', 'Pendente'],
   ['validacao', 'Em validação'],
-  ['aprovada', 'Aprovada pela Naila'],
+  ['aprovada', 'Aprovada'],
   ['reprovada', 'Reprovada: ajustar'],
 ];
 export const OUT_OF_SCOPE = 7;
