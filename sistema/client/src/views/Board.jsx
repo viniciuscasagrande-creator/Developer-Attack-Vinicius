@@ -1,4 +1,5 @@
 // Visão Quadro (kanban): uma coluna por status da lista; arrastar muda o status.
+// Colunas vazias ficam recolhidas numa faixa estreita (continuam aceitando arrastar); preferência em localStorage.
 import { useState } from 'react';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
@@ -7,26 +8,51 @@ import { Avatars, Tag, DueLabel, PrioFlag, Meter } from '../ui.jsx';
 import { statusesOf, tagById, childrenOf, isDoneT, pct } from '../model.js';
 import { AddRow } from './ListView.jsx';
 
+const KEY = 'dav-board-empty';
+
 export default function Board({ l, tasks, open, guest }) {
   const { S, act } = useApp();
   const [over, setOver] = useState(null);
   const [drag, setDrag] = useState(null);
+  const [showEmpty, setShowEmpty] = useState(() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } });
+  const [opened, setOpened] = useState(() => new Set());
+  const toggle = () => { const v = !showEmpty; setShowEmpty(v); setOpened(new Set()); try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* sem armazenamento */ } };
   const drop = (e, s) => {
     e.preventDefault(); setOver(null); setDrag(null);
     const id = e.dataTransfer.getData('text/plain');
     const t = S.tasks.find(x => x.id === id);
     if (t && t.status !== s.k) act(() => api.setStatus(id, s.k), `${id}: ${s.n}`);
   };
+  const cols = statusesOf(l).map(s => ({ s, a: tasks.filter(t => t.status === s.k) }));
+  const nEmpty = cols.filter(c => !c.a.length).length;
+  const dnd = s => ({
+    onDragOver: e => { if (!guest) { e.preventDefault(); setOver(s.k); } },
+    onDragLeave: e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(null); },
+    onDrop: e => drop(e, s),
+  });
   return (
     <div className="content">
+      {nEmpty > 0 && (
+        <div className="board-bar">
+          <button className="btn sm" onClick={toggle} title="As colunas vazias continuam aceitando tarefas arrastadas">
+            {showEmpty ? `Recolher colunas vazias (${nEmpty})` : `Mostrar colunas vazias (${nEmpty})`}
+          </button>
+        </div>
+      )}
       <div className="board">
-        {statusesOf(l).map(s => {
-          const a = tasks.filter(t => t.status === s.k);
+        {cols.map(({ s, a }) => {
+          if (!a.length && !showEmpty && !opened.has(s.k) && over !== s.k) {
+            return (
+              <div key={s.k} className="bcol mini" style={{ '--c': s.c }} role="button" tabIndex={0}
+                title={`${s.n}: nenhuma tarefa. Clique para abrir ou arraste uma tarefa para cá.`}
+                onClick={() => setOpened(new Set([...opened, s.k]))} onKeyDown={e => e.key === 'Enter' && setOpened(new Set([...opened, s.k]))}
+                {...dnd(s)}>
+                <span className="vlab"><i />{s.n} · 0</span>
+              </div>
+            );
+          }
           return (
-            <div key={s.k} className={'bcol ' + (over === s.k ? 'over' : '')} style={{ '--c': s.c }}
-              onDragOver={e => { if (!guest) { e.preventDefault(); setOver(s.k); } }}
-              onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(null); }}
-              onDrop={e => drop(e, s)}>
+            <div key={s.k} className={'bcol ' + (over === s.k ? 'over' : '')} style={{ '--c': s.c }} {...dnd(s)}>
               <div className="bcol-h">
                 <span className="pill" style={{ background: s.c }}>{s.n}</span><span className="n">{a.length}</span>
                 {s.type === 'pause' && <span className="note" title="O relógio do SLA para nesta coluna">⏸</span>}

@@ -17,7 +17,7 @@
   --ink: #1c1d22;
   --ink-2: #3d4049;
   --muted: #6b6f7b;
-  --faint: #9a9eaa;
+  --faint: #737783;
 
   --accent: #1668e8;
   --accent-2: #0f55c7;
@@ -51,7 +51,7 @@
   --ink: #eef3ff;
   --ink-2: #c7d2ea;
   --muted: #8e9bb8;
-  --faint: #627091;
+  --faint: #7d8bab;
   --accent: #3d8bff;
   --accent-2: #5c9dff;
   --accent-ink: #8cbcff;
@@ -69,7 +69,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #070d1b; --surface: #0c1426; --surface-2: #101a30; --sunken: #08101f; --side: #0a1222; --rail: #050a16;
-    --line: #1b2740; --line-2: #26355a; --ink: #eef3ff; --ink-2: #c7d2ea; --muted: #8e9bb8; --faint: #627091;
+    --line: #1b2740; --line-2: #26355a; --ink: #eef3ff; --ink-2: #c7d2ea; --muted: #8e9bb8; --faint: #7d8bab;
     --accent: #3d8bff; --accent-2: #5c9dff; --accent-ink: #8cbcff; --accent-soft: #0f2142; --accent-line: #1d3a6b;
     --red: #f0607a; --red-soft: #3a1b23; --amb: #f0b43c; --amb-soft: #352a14; --grn: #39e75f; --grn-soft: #0f2d1a;
     --blue: #4ea2ff; --blue-soft: #0f2142;
@@ -90,7 +90,7 @@ a:hover { text-decoration: underline; }
 h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
-.note { color: var(--muted); font-size: 12.5px; }
+.note { color: var(--muted); font-size: 13px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 kbd { font: 600 11px var(--font); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--surface); color: var(--muted); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -390,10 +390,10 @@ textarea.inp { height: auto; min-height: 90px; padding: 8px 10px; resize: vertic
 .dash { display: grid; gap: 16px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; box-shadow: var(--sh-1); position: relative; overflow: hidden; }
-.kpi .k { font-size: 12px; color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.kpi .k { font-size: 12.5px; color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .kpi .k i { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--faint)); }
 .kpi .v { font: 800 30px/1.1 var(--display); letter-spacing: -.01em; margin-top: 8px; font-variant-numeric: tabular-nums; }
-.kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.kpi .s { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .kpi.hero { background: linear-gradient(135deg, #1d7bff 0%, #1497d6 55%, #19b46a 100%); color: #fff; border: 0; box-shadow: 0 10px 30px rgba(29, 123, 255, .3); }
 .kpi.hero .k, .kpi.hero .s { color: rgba(255, 255, 255, .82); }
 .kpi.hero .k i { background: #fff; }
@@ -744,7 +744,7 @@ button.prow:hover .lab { color: var(--accent-ink); }
 /* ---------- Tela de entrada no padrão da marca (azul-marinho + neon azul/verde) ---------- */
 .gate {
   --surface: #0b1224; --surface-2: #101a30; --sunken: #070d1b; --line: #1d2a45; --line-2: #2a3a5c;
-  --ink: #eef3ff; --ink-2: #c7d2ea; --muted: #8e9bb8; --faint: #66738f;
+  --ink: #eef3ff; --ink-2: #c7d2ea; --muted: #8e9bb8; --faint: #7d8bab;
   --accent: #39e75f; --accent-2: #5cf07c; --accent-ink: #7dff9a; --accent-soft: #10301c; --accent-line: #1f5a33;
   --red: #ff5a72; --ring: 0 0 0 3px rgba(57, 231, 95, .25);
   color-scheme: dark; color: var(--ink);
@@ -1082,3 +1082,10 @@ button.prow:hover .lab { color: var(--accent-ink); }
 .rp-imp-mode { align-self: start; }
 .rp-imp-mode button { display: inline-flex; align-items: center; gap: 6px; }
 .rp-paste { width: 100%; min-height: 240px; resize: vertical; font: 12.5px/1.5 var(--mono, ui-monospace, Consolas, monospace); padding: 10px 12px; }
+
+/* Quadro: colunas vazias recolhidas (continuam aceitando arrastar) */
+.board-bar { display: flex; justify-content: flex-end; padding: 10px 20px 0; }
+.bcol.mini { flex: 0 0 44px; cursor: pointer; align-items: center; padding: 10px 0; min-height: 180px; }
+.bcol.mini .vlab { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; display: flex; gap: 8px; align-items: center; }
+.bcol.mini .vlab i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
+.bcol.mini:hover { background: color-mix(in srgb, var(--c) 12%, var(--sunken)); }

@@ -69,7 +69,9 @@ export default function Stages({ l, showMsg, guest }) {
                     </>
                   )}
                   <ValSelect value={e.val} onChange={v => setVal(e, v)} />
-                  <button className="btn sm" onClick={() => act(() => api.startStage(l.id, e.id), `Etapa ${e.id} iniciada`)} title="Move as tarefas do backlog desta etapa para A fazer"><I n="play" size={12} />Iniciar</button>
+                  {e.val !== 'aprovada' && a.some(t => t.status === 'backlog') && (
+                    <button className="btn sm" onClick={() => act(() => api.startStage(l.id, e.id), `Etapa ${e.id} iniciada`)} title={`Move ${a.filter(t => t.status === 'backlog').length} tarefa(s) do backlog desta etapa para A fazer`}><I n="play" size={12} />Iniciar</button>
+                  )}
                 </div>
               )}
             </div>

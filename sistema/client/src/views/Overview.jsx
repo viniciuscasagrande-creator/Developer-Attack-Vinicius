@@ -18,6 +18,8 @@ export default function Overview({ l, open }) {
   const late = sc.filter(t => isLateT(S, t, now)).length;
   const sl = l.settings.sla ? sc.map(t => sla(t, S.cfg, now)) : [];
   const br = sl.filter(s => s.st === 'breach').length, rk = sl.filter(s => s.st === 'risk').length;
+  const lt = sl.filter(s => s.st === 'late').length, met = sl.filter(s => s.st === 'met').length;
+  const slaPct = met + lt ? Math.round((met / (met + lt)) * 1000) / 10 : null;
   const etapas = l.settings.stages ? etapasOf(S, l.id) : [];
   const cur = etapas.length ? currentStage(etapas) : null;
   const next = sc.filter(t => !isDoneT(S, t)).sort((a, b) => (+dueT(S, a) || 9e15) - (+dueT(S, b) || 9e15) || prio(a).localeCompare(prio(b))).slice(0, 6);
@@ -37,18 +39,18 @@ export default function Overview({ l, open }) {
     <div className="content">
       <div className="pad page-w dash">
         <div className="kpis">
-          <div className="kpi hero">
+          <div className="kpi hero" title="Tarefas concluídas ÷ total. Com etapas, conta só o escopo (itens em &quot;Depois&quot; ficam fora).">
             <div className="k"><i />Concluído</div>
             <div className="v">{pctDone(sc.map(t => ({ ...t, status: isDoneT(S, t) ? 'done' : 'x' })))}%</div>
             <div className="s">{done} de {sc.length} tarefas{l.settings.stages ? ' no escopo' : ''}</div>
             <Meter v={pct(done, sc.length)} />
           </div>
-          <div className="kpi" style={{ '--c': 'var(--blue)' }}><div className="k"><i />Em andamento</div><div className="v">{by('active')}</div><div className="s">{by('open') + by('backlog')} ainda não iniciadas</div></div>
+          <div className="kpi" style={{ '--c': 'var(--blue)' }} title="Tarefas em status do tipo Em andamento."><div className="k"><i />Em andamento</div><div className="v">{by('active')}</div><div className="s">{by('open') + by('backlog')} ainda não iniciadas</div></div>
           {l.kind === 'radar'
             ? <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Aguardando validação</div><div className="v">{review}</div><div className="s">da Naila · {by('pause') - review} bloqueadas</div></div>
             : <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Pausadas</div><div className="v">{by('pause')}</div><div className="s">aguardando validação ou bloqueadas</div></div>}
-          <div className="kpi" style={{ '--c': late ? 'var(--red)' : 'var(--grn)' }}><div className="k"><i />Atrasadas</div><div className="v" style={late ? { color: 'var(--red)' } : {}}>{late}</div><div className="s">{late ? 'passaram do prazo' : 'nenhuma fora do prazo'}</div></div>
-          {l.settings.sla && <div className="kpi" style={{ '--c': br ? 'var(--red)' : 'var(--grn)' }}><div className="k"><i />SLA violado</div><div className="v" style={br ? { color: 'var(--red)' } : {}}>{br}</div><div className="s">{rk} em risco (≥ 75%)</div></div>}
+          <div className="kpi" style={{ '--c': late ? 'var(--red)' : 'var(--grn)' }} title="Abertas com data de entrega já vencida (prazo da tarefa, diferente do SLA)."><div className="k"><i />Atrasadas</div><div className="v" style={late ? { color: 'var(--red)' } : {}}>{late}</div><div className="s">{late ? 'passaram do prazo' : 'nenhuma fora do prazo'}</div></div>
+          {l.settings.sla && <div className="kpi" style={{ '--c': br ? 'var(--red)' : 'var(--grn)' }} title="Violadas em aberto: passaram do prazo de resolução e ainda não foram concluídas. Resolvidas fora do SLA ficam no histórico e entram no % de cumprimento."><div className="k"><i />SLA violado em aberto</div><div className="v" style={br ? { color: 'var(--red)' } : {}}>{br}</div><div className="s">{lt} resolvida{lt === 1 ? '' : 's'} fora do SLA · {rk} em risco{slaPct != null ? ` · ${String(slaPct).replace('.', ',')}% cumprido` : ''}</div></div>}
         </div>
 
         {etapas.length > 0 && <Burndown l={l} etapas={etapas} tasks={sc} />}

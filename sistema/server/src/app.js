@@ -23,7 +23,40 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '5mb' }));
-  app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  app.use((req, res, next) => {
+    res.set({
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+    });
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    next();
+  });
+
+  // Limite de tentativas de login/convite por IP: 10 falhas em 15 min bloqueiam por 15 min.
+  // Em memória (por instância): na Vercel cada instância conta à parte, o que ainda freia força bruta.
+  const FAILS = new Map(), WIN = 15 * 60 * 1000, MAXF = 10;
+  const failKey = req => req.ip || req.socket?.remoteAddress || '?';
+  const blocked = req => {
+    const f = FAILS.get(failKey(req));
+    if (!f) return 0;
+    if (Date.now() - f.t > WIN) { FAILS.delete(failKey(req)); return 0; }
+    return f.n >= MAXF ? Math.ceil((f.t + WIN - Date.now()) / 60000) : 0;
+  };
+  const fail = req => {
+    const k = failKey(req), f = FAILS.get(k);
+    if (!f || Date.now() - f.t > WIN) FAILS.set(k, { n: 1, t: Date.now() }); else f.n++;
+    if (FAILS.size > 5000) for (const [kk, v] of FAILS) if (Date.now() - v.t > WIN) FAILS.delete(kk);
+  };
+  const tooMany = (req, res) => {
+    const m = blocked(req);
+    if (!m) return false;
+    res.set('Retry-After', String(m * 60)).status(429).json({ error: `Muitas tentativas. Tente de novo em ${m} min.` });
+    return true;
+  };
 
   // Quem está agindo: conta individual (cookie) ou, com a senha da equipe/local, o nome escolhido (cabeçalho x-user).
   const actor = async (req, store) => {
@@ -77,12 +110,14 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   api.post('/login', async (req, res, next) => {
     try {
       if (auth.misconfigured) return res.status(503).json({ error: 'Defina APP_PASSWORD nas variáveis de ambiente.' });
+      if (tooMany(req, res)) return;
       const email = String(req.body?.email || '').trim().toLowerCase();
       const password = String(req.body?.password || '');
       if (email) {
         const store = await getStore();
         const u = await store.db.get('SELECT id, name, pass_hash, active FROM users WHERE email = ?', [email]);
         if (!u || !u.active || !verifyPassword(password, u.pass_hash)) {
+          fail(req);
           await new Promise(r => setTimeout(r, 600));
           return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
         }
@@ -90,6 +125,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
       }
       if (!auth.required) return res.json({ ok: true });
       if (!checkPassword(password, auth)) {
+        fail(req);
         await new Promise(r => setTimeout(r, 600)); // freia tentativas em sequência
         return res.status(401).json({ error: 'Senha incorreta.' });
       }
@@ -100,12 +136,18 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
 
   // Convite: o link /convite/<token> mostra o nome e deixa a pessoa criar a própria senha.
   api.get('/invite/:token', async (req, res, next) => {
-    try { const u = await (await getStore()).inviteUser(req.params.token); res.json({ name: u.name, email: u.email || '' }); } catch (e) { next(e); }
+    try {
+      if (tooMany(req, res)) return;
+      let u;
+      try { u = await (await getStore()).inviteUser(req.params.token); } catch (e) { fail(req); throw e; }
+      res.json({ name: u.name, email: u.email || '' }); } catch (e) { next(e); }
   });
   api.post('/invite/:token', async (req, res, next) => {
     try {
+      if (tooMany(req, res)) return;
       const store = await getStore();
-      const u = await store.inviteUser(req.params.token);
+      let u;
+      try { u = await store.inviteUser(req.params.token); } catch (e) { fail(req); throw e; }
       const password = String(req.body?.password || '');
       if (password.length < 8) throw new HttpError(400, 'A senha precisa de pelo menos 8 caracteres.');
       const email = String(req.body?.email || u.email || '').trim().toLowerCase();

@@ -22,7 +22,8 @@ export default function Sla({ l, open, guest }) {
         <div className="kpis">
           <div className="kpi" style={{ '--c': 'var(--grn)' }}><div className="k"><i />No prazo ou cumpridos</div><div className="v">{cnt('ok') + cnt('met')}</div></div>
           <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Em risco</div><div className="v">{cnt('risk')}</div><div className="s">≥ 75% do tempo</div></div>
-          <div className="kpi" style={{ '--c': 'var(--red)' }}><div className="k"><i />Violados</div><div className="v">{cnt('breach') + cnt('late')}</div></div>
+          <div className="kpi" style={{ '--c': 'var(--red)' }} title="Em aberto: passaram do prazo e não foram concluídas. Histórico: concluídas depois do prazo de resolução."><div className="k"><i />Violados em aberto</div><div className="v">{cnt('breach')}</div><div className="s">+ {cnt('late')} resolvido{cnt('late') === 1 ? '' : 's'} fora do SLA (histórico)</div></div>
+          <div className="kpi" style={{ '--c': 'var(--grn)' }} title="Concluídas dentro do prazo ÷ todas as concluídas com relógio de SLA."><div className="k"><i />Cumprimento</div><div className="v">{cnt('met') + cnt('late') ? String(Math.round(cnt('met') / (cnt('met') + cnt('late')) * 1000) / 10).replace('.', ',') + '%' : '—'}</div><div className="s">{cnt('met')} de {cnt('met') + cnt('late')} concluídas no prazo · resposta: {rows.filter(r => r.s.resp && r.s.rOk).length}/{rows.filter(r => r.s.resp).length}</div></div>
           <div className="kpi" style={{ '--c': 'var(--blue)' }}><div className="k"><i />Pausados</div><div className="v">{cnt('wait')}</div><div className="s">aguardando validação ou bloqueio</div></div>
           <div className="kpi"><div className="k"><i />Relógio parado</div><div className="v">{tasks.filter(t => !t.openedAt).length}</div><div className="s">no backlog</div></div>
         </div>

@@ -300,6 +300,24 @@ describe('acesso (modo Vercel)', () => {
     } finally { server.close(); }
   });
 
+  test('segurança: cabeçalhos e limite de tentativas de login', async () => {
+    const s = await Store.open(await ENGINES.sqlite());
+    const env = { VERCEL: '1', APP_PASSWORD: 'segredo-da-equipe' };
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const h = await fetch(`${base}/health`);
+      assert.equal(h.headers.get('x-frame-options'), 'DENY');
+      assert.equal(h.headers.get('x-content-type-options'), 'nosniff');
+      // 1 falha do teste anterior não conta: cada app tem o próprio contador. 10 falhas em paralelo.
+      const rs = await Promise.all(Array.from({ length: 10 }, () => fetch(`${base}/login`, json('POST', { password: 'errada' }))));
+      assert.ok(rs.every(r => r.status === 401));
+      const r = await fetch(`${base}/login`, json('POST', { password: 'segredo-da-equipe' }));
+      assert.equal(r.status, 429);
+      assert.ok(+r.headers.get('retry-after') > 0);
+    } finally { server.close(); }
+  });
+
   test('conta individual: convite, senha própria, login por e-mail e autor fixo', async () => {
     const s = await Store.open(await ENGINES.sqlite());
     const env = { VERCEL: '1', APP_PASSWORD: 'segredo-da-equipe' };
