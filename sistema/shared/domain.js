@@ -43,7 +43,7 @@ export const TCOL = {
 export const RESP = { VC: 'Vinícius', NA: 'Naila' };
 export const VAL = [
   ['pendente', 'Pendente'],
-  ['validacao', 'Em validação (Naila, pode olhar)'],
+  ['validacao', 'Em validação'],
   ['aprovada', 'Aprovada pela Naila'],
   ['reprovada', 'Reprovada: ajustar'],
 ];
@@ -141,12 +141,15 @@ export const pctDone = a => (a.length ? Math.round(a.filter(t => t.status === 'd
 export const inScope = tasks => tasks.filter(t => t.etapa !== OUT_OF_SCOPE);
 export const currentStage = etapas => etapas.find(e => e.id < OUT_OF_SCOPE && e.val !== 'aprovada') || etapas.find(e => e.id === 6) || etapas[0];
 
-export function msgNaila(S) {
+/** Mensagem de validação da etapa. to: nomes de quem vai receber (vazio = saudação genérica). */
+export function msgValidacao(S, to = []) {
+  const names = to.filter(Boolean);
+  const hi = names.length ? (names.length > 1 ? names.slice(0, -1).join(', ') + ' e ' + names.at(-1) : names[0]) + ', pode olhar' : 'Olá! Pode olhar';
   const e = S.etapas.find(x => x.val === 'validacao') || currentStage(S.etapas);
   const a = S.tasks.filter(t => t.etapa === e.id);
   const sc = inScope(S.tasks);
   const next = S.etapas.find(x => x.id === e.id + 1);
-  return `Naila, pode olhar: Etapa ${e.id} – ${e.n}\n\n${a.map(t => `${t.status === 'done' ? '[ok]' : '[  ]'} ${t.id} – ${t.t}`).join('\n')}\n\n` +
+  return `${hi}: Etapa ${e.id} – ${e.n}\n\n${a.map(t => `${t.status === 'done' ? '[ok]' : '[  ]'} ${t.id} – ${t.t}`).join('\n')}\n\n` +
     `Andamento geral: ${pctDone(sc)}% concluído (${sc.filter(t => t.status === 'done').length} de ${sc.length}).\n` +
     `Checklist de aceite: ${S.ac.filter(x => x.ok).length} de ${S.ac.length} aprovados.\n` +
     `Próxima etapa: ${next && next.id < OUT_OF_SCOPE ? next.n : '—'}.`;

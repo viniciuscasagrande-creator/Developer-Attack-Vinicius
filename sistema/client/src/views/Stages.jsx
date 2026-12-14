@@ -1,5 +1,5 @@
 // Cronograma por etapas (Gantt de dias úteis) e validação de cada etapa.
-import { WD, fD, parseDay, msgNaila, OUT_OF_SCOPE } from '@shared/domain.js';
+import { WD, fD, parseDay, msgValidacao, OUT_OF_SCOPE } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
@@ -21,7 +21,7 @@ export default function Stages({ l, showMsg, guest }) {
   const cols = `minmax(220px,1.4fr) repeat(${days.length},minmax(58px,1fr))`;
   const setVal = async (e, v) => {
     await act(() => api.updateStage(l.id, e.id, { val: v }), `Etapa ${e.id}: validação atualizada`);
-    if (v === 'validacao') showMsg(msgNaila({ etapas: etapas.map(x => (x.id === e.id ? { ...x, val: v } : x)), tasks, ac: S.ac.filter(a => a.list_id === l.id) }));
+    if (v === 'validacao') showMsg(to => msgValidacao({ etapas: etapas.map(x => (x.id === e.id ? { ...x, val: v } : x)), tasks, ac: S.ac.filter(a => a.list_id === l.id) }, to));
   };
   return (
     <div className="content">

@@ -16,7 +16,7 @@ export function Modals({ modal, close, setModal }) {
   return (
     <div className="modal" onMouseDown={e => e.target === e.currentTarget && close()}>
       <div className={'mbox ' + (wide ? 'wide' : '')} ref={box} role="dialog" aria-modal="true">
-        {modal.kind === 'msg' && <MsgBox txt={modal.txt} close={close} />}
+        {modal.kind === 'msg' && <MsgBox build={modal.build} close={close} />}
         {modal.kind === 'confirm' && (
           <>
             <h3>{modal.title}</h3><p className="muted">{modal.body}</p><p className="note">Você pode desfazer logo em seguida.</p>
@@ -129,15 +129,29 @@ function DecideBox({ r, accept, close }) {
   );
 }
 
-function MsgBox({ txt, close }) {
-  const { notify } = useApp();
+// Mensagem de validação: quem envia escolhe os destinatários (nenhum = saudação genérica).
+function MsgBox({ build, close }) {
+  const { S, notify } = useApp();
+  const [to, setTo] = useState([]);
+  const people = S.users.filter(u => u.active && u.id !== S.me?.id);
+  const sel = people.filter(u => to.includes(u.id));
+  const txt = build(sel.map(u => u.name.split(' ')[0]));
+  const mails = sel.map(u => u.email).filter(Boolean);
+  const flip = id => setTo(to.includes(id) ? to.filter(x => x !== id) : [...to, id]);
   return (
     <>
-      <h3>Mensagem para a Naila</h3>
-      <p className="muted">Texto pronto para colar no WhatsApp ou e-mail, junto com o link do sistema.</p>
+      <h3>Mensagem de validação</h3>
+      <p className="muted">Escolha para quem é a mensagem. O texto fica pronto para colar no WhatsApp ou e-mail, junto com o link do sistema.</p>
+      <div className="fld" style={{ margin: '10px 0' }}><span>Para</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {people.map(u => <button key={u.id} type="button" className={'chip ' + (to.includes(u.id) ? 'acc' : '')} aria-pressed={to.includes(u.id)} onClick={() => flip(u.id)}>{to.includes(u.id) && <I n="check" size={12} />}{u.name}</button>)}
+          {!people.length && <span className="note">Nenhuma outra pessoa cadastrada.</span>}
+        </div>
+      </div>
       <textarea className="inp" readOnly value={txt} />
       <div className="mrow">
         <button className="btn" onClick={close}>Fechar</button>
+        {mails.length > 0 && <a className="btn" href={'mailto:' + mails.join(',') + '?subject=' + encodeURIComponent('Validação da etapa') + '&body=' + encodeURIComponent(txt)}><I n="send" size={14} />Abrir no e-mail</a>}
         <button className="btn pri" onClick={() => navigator.clipboard.writeText(txt).then(() => notify('Mensagem copiada'))}><I n="copy" size={14} />Copiar mensagem</button>
       </div>
     </>

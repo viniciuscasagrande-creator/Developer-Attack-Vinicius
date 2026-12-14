@@ -53,7 +53,7 @@ export default function App() {
   const me = S?.me;
   const personal = !!me?.personal;
   const open = useCallback(id => setOpenId(id), []);
-  const showMsg = txt => setModal({ kind: 'msg', txt });
+  const showMsg = x => setModal({ kind: 'msg', build: typeof x === 'function' ? x : () => x });
   const confirm = c => setModal({ kind: 'confirm', ...c });
   const prompt = c => setModal({ kind: 'prompt', ...c });
 

@@ -47,7 +47,7 @@ export default function Overview({ l, open }) {
           </div>
           <div className="kpi" style={{ '--c': 'var(--blue)' }} title="Tarefas em status do tipo Em andamento."><div className="k"><i />Em andamento</div><div className="v">{by('active')}</div><div className="s">{by('open') + by('backlog')} ainda não iniciadas</div></div>
           {l.kind === 'radar'
-            ? <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Aguardando validação</div><div className="v">{review}</div><div className="s">da Naila · {by('pause') - review} bloqueadas</div></div>
+            ? <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Aguardando validação</div><div className="v">{review}</div><div className="s">para validar · {by('pause') - review} bloqueadas</div></div>
             : <div className="kpi" style={{ '--c': 'var(--amb)' }}><div className="k"><i />Pausadas</div><div className="v">{by('pause')}</div><div className="s">aguardando validação ou bloqueadas</div></div>}
           <div className="kpi" style={{ '--c': late ? 'var(--red)' : 'var(--grn)' }} title="Abertas com data de entrega já vencida (prazo da tarefa, diferente do SLA)."><div className="k"><i />Atrasadas</div><div className="v" style={late ? { color: 'var(--red)' } : {}}>{late}</div><div className="s">{late ? 'passaram do prazo' : 'nenhuma fora do prazo'}</div></div>
           {l.settings.sla && <div className="kpi" style={{ '--c': br ? 'var(--red)' : 'var(--grn)' }} title="Violadas em aberto: passaram do prazo de resolução e ainda não foram concluídas. Resolvidas fora do SLA ficam no histórico e entram no % de cumprimento."><div className="k"><i />SLA violado em aberto</div><div className="v" style={br ? { color: 'var(--red)' } : {}}>{br}</div><div className="s">{lt} resolvida{lt === 1 ? '' : 's'} fora do SLA · {rk} em risco{slaPct != null ? ` · ${String(slaPct).replace('.', ',')}% cumprido` : ''}</div></div>}
@@ -107,7 +107,7 @@ export default function Overview({ l, open }) {
               {!telas.length && <p className="note">As tarefas desta lista não têm tela definida.</p>}
             </div>
             <div className="card">
-              <div className="card-h"><h3>Checklist de aceite da Naila</h3></div>
+              <div className="card-h"><h3>Checklist de aceite</h3></div>
               {acN > 0 && (
                 <button className="prow" onClick={() => go(`l/${l.id}/aceite`)}>
                   <span className="lab"><I n="checkc" size={15} />Itens aprovados</span><Meter v={pct(acOk, acN)} c="var(--grn)" /><span className="v">{acOk}/{acN}</span>

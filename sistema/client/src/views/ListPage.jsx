@@ -1,6 +1,6 @@
 // Página de uma lista: abas de visão (Lista, Quadro, Calendário, Tabela…), barra de filtros e visões salvas.
 import { useEffect, useState } from 'react';
-import { prio, sla, msgNaila } from '@shared/domain.js';
+import { prio, sla, msgValidacao } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
@@ -66,7 +66,7 @@ export default function ListPage({ l, view, open, top, crumbs, newTask, setModal
 
   const actions = (
     <>
-      {l.kind === 'radar' && !guest && <button className="btn sm" onClick={() => showMsg(msgNaila({ etapas: etapasOf(S, l.id), tasks: top_, ac: S.ac.filter(a => a.list_id === l.id) }))}><I n="msg" size={14} />Mensagem para a Naila</button>}
+      {l.kind === 'radar' && !guest && <button className="btn sm" onClick={() => showMsg(to => msgValidacao({ etapas: etapasOf(S, l.id), tasks: top_, ac: S.ac.filter(a => a.list_id === l.id) }, to))} title="Texto pronto da etapa em validação; você escolhe para quem enviar"><I n="msg" size={14} />Mensagem de validação</button>}
       {!guest && <MoreMenu items={listMenu(l)} className="ibtn" icon="gear" title="Configurar lista" />}
     </>
   );
