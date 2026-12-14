@@ -1124,3 +1124,11 @@ button.prow:hover .lab { color: var(--accent-ink); }
 .tw-ins ul { margin: 0; padding-left: 18px; color: var(--ink-2); }
 .tw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 @media (max-width: 1100px) { .tower .grid2 { grid-template-columns: minmax(0, 1fr) !important; } .tw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tw-alert { flex-wrap: wrap; } }
+/* Torre: a grade da página não cresce com o conteúdo; tabelas largas rolam dentro do card */
+.tower { grid-template-columns: minmax(0, 1fr); }
+.tower .card { overflow: hidden; }
+.tw-ruler { width: 100%; min-width: 0; table-layout: fixed; }
+.tw-ruler td, .tw-ruler th { white-space: normal; height: auto; padding: 7px 8px; overflow-wrap: anywhere; }
+.tw-ruler th:nth-child(1), .tw-ruler td:nth-child(1) { width: 72px; }
+.tw-ruler th:nth-child(3), .tw-ruler td:nth-child(3) { width: 48px; }
+.tw-row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }

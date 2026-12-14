@@ -149,10 +149,10 @@ function Card({ title, right, children, style }) {
 
 function SlaRuler({ T }) {
   return (
-    <table className="tbl" style={{ width: '100%' }}>
+    <table className="tbl tw-ruler">
       <thead><tr><th>Consumo</th><th>Estado</th><th className="num">Qtd.</th><th>Ação</th></tr></thead>
       <tbody>{T.levels.map(({ l, n }, i) => (
-        <tr key={l.k}><td className="num">{Math.round(l.min * 100)}{T.levels[i + 1] ? '–' + (Math.round(T.levels[i + 1].l.min * 100) - 1) + '%' : '%+'}</td><td>{l.n}</td><td className="num"><b>{n}</b></td><td className="muted" style={{ whiteSpace: 'normal' }}>{l.act}</td></tr>
+        <tr key={l.k}><td className="num">{Math.round(l.min * 100)}{T.levels[i + 1] ? '–' + (Math.round(T.levels[i + 1].l.min * 100) - 1) + '%' : '%+'}</td><td>{l.n}</td><td className="num"><b>{n}</b></td><td className="muted">{l.act}</td></tr>
       ))}</tbody>
     </table>
   );
@@ -376,7 +376,7 @@ function Risks({ T, S, open }) {
   for (const x of risky) for (const k of keyOf(x)) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   return (
     <>
-      <div className="grid2" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+      <div className="tw-row3">
         <Card title="Régua de SLA" right="abertas com relógio"><SlaRuler T={T} /></Card>
         <Card title="Vencem em até 8 h úteis"><TaskList rows={T.next8} open={open} extra={r => fmtH(r.sla.left)} empty="Nada vencendo." /></Card>
         <Card title="Itens sem atualização" right="3 dias úteis"><TaskList rows={T.open.filter(r => r.stale)} open={open} extra={r => fDT(r.lastMove)} empty="Tudo com movimento recente." /></Card>
