@@ -25,6 +25,7 @@ export default function Board({ l, tasks, open, guest }) {
   };
   const cols = statusesOf(l).map(s => ({ s, a: tasks.filter(t => t.status === s.k) }));
   const nEmpty = cols.filter(c => !c.a.length).length;
+  const none = !tasks.length;
   const dnd = s => ({
     onDragOver: e => { if (!guest) { e.preventDefault(); setOver(s.k); } },
     onDragLeave: e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(null); },
@@ -32,7 +33,8 @@ export default function Board({ l, tasks, open, guest }) {
   });
   return (
     <div className="content">
-      {nEmpty > 0 && (
+      {none && <p className="note" style={{ padding: '14px 20px 0', margin: 0 }}>Nenhuma tarefa com os filtros atuais. Ajuste a busca ou os filtros acima (por exemplo, “Sem concluídas”).</p>}
+      {nEmpty > 0 && !none && (
         <div className="board-bar">
           <button className="btn sm" onClick={toggle} title="As colunas vazias continuam aceitando tarefas arrastadas">
             {showEmpty ? `Recolher colunas vazias (${nEmpty})` : `Mostrar colunas vazias (${nEmpty})`}
@@ -41,13 +43,14 @@ export default function Board({ l, tasks, open, guest }) {
       )}
       <div className="board">
         {cols.map(({ s, a }) => {
-          if (!a.length && !showEmpty && !opened.has(s.k) && over !== s.k) {
+          if (!a.length && !showEmpty && !none && !opened.has(s.k) && over !== s.k) {
             return (
               <div key={s.k} className="bcol mini" style={{ '--c': s.c }} role="button" tabIndex={0}
                 title={`${s.n}: nenhuma tarefa. Clique para abrir ou arraste uma tarefa para cá.`}
                 onClick={() => setOpened(new Set([...opened, s.k]))} onKeyDown={e => e.key === 'Enter' && setOpened(new Set([...opened, s.k]))}
                 {...dnd(s)}>
-                <span className="vlab"><i />{s.n} · 0</span>
+                <div className="bcol-h"><span className="pill" style={{ background: s.c }}>{s.n}</span><span className="n">0</span></div>
+                <span className="hint">{guest ? 'Vazia' : 'Vazia · arraste para cá'}</span>
               </div>
             );
           }

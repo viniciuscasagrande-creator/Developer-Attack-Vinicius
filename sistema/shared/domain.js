@@ -180,3 +180,60 @@ export function suggestItil(title = '', body = '') {
   else priority = tipo === 'Incidente' || tipo === 'Problema' ? 'P2' : 'P3';
   return { tipo, priority };
 }
+
+// ======================= Torre de Controle =======================
+// Camada transversal: consolida todos os espaços (projetos) que a pessoa pode ver.
+// Regras sem vínculo com projeto específico: qualquer espaço novo entra sozinho nos indicadores.
+
+/** Régua de escalonamento preventivo do SLA (consumo do prazo de resolução, em horas úteis). */
+export const SLA_LEVELS = [
+  { k: 'normal', n: 'Normal', min: 0, act: 'Monitoramento' },
+  { k: 'obs', n: 'Observação', min: 0.5, act: 'Acompanhamento' },
+  { k: 'att', n: 'Atenção', min: 0.75, act: 'Notificar o responsável' },
+  { k: 'crit', n: 'Crítico', min: 0.9, act: 'Escalonar para o gestor' },
+  { k: 'viol', n: 'Violação', min: 1, act: 'Registrar e tratar o desvio' },
+];
+export const slaLevel = pct => { let r = SLA_LEVELS[0]; for (const l of SLA_LEVELS) if (pct >= l.min) r = l; return r; };
+
+/** Status de pausa que representa impedimento (não espera de validação). */
+export const isBlockedStatus = s => !!s && s.type === 'pause' && (s.k === 'blocked' || /bloq|imped/i.test(s.n || ''));
+
+/** Limite padrão de tarefas simultâneas (WIP) por pessoa; cfg.wip substitui. */
+export const WIP_DEFAULT = 5;
+
+/** Pesos do Health Score (somam 100). Dimensão sem dados sai da conta e os pesos se redistribuem. */
+export const HEALTH_W = [
+  { k: 'sla', n: 'Cumprimento de SLA', w: 25 },
+  { k: 'prazo', n: 'Cumprimento de prazos', w: 25 },
+  { k: 'qualidade', n: 'Qualidade e aceite', w: 20 },
+  { k: 'capacidade', n: 'Capacidade operacional', w: 15 },
+  { k: 'riscos', n: 'Riscos e bloqueios', w: 15 },
+];
+export const HEALTH_ST = { ok: 'Saudável', att: 'Atenção', crit: 'Crítico', na: 'Sem dados' };
+
+const clamp100 = v => Math.max(0, Math.min(100, Math.round(v)));
+
+/**
+ * Saúde de um projeto. Entrada já resolvida pelo chamador (sem depender do formato do estado):
+ *  tasks: [{ done, started, blocked, late, hasDue, sla: {st, p} | null, assignees: [] }]
+ *  ac: { ok, n } · stages: { past, late } · overloaded: pessoas do projeto acima do WIP
+ * Um P1 violado ou bloqueado em aberto deixa o projeto Crítico mesmo com média boa.
+ */
+export function projectHealth({ tasks = [], ac = { ok: 0, n: 0 }, stages = { past: 0, late: 0 }, overloaded = 0 }) {
+  const open = tasks.filter(t => !t.done), started = open.filter(t => t.started);
+  const clock = tasks.filter(t => t.sla && t.sla.st !== 'na');
+  const c = k => clock.filter(t => t.sla.st === k).length;
+  const withDue = open.filter(t => t.hasDue);
+  const parts = {
+    sla: clock.length ? clamp100(100 * (c('met') + c('ok') + c('wait') + 0.5 * c('risk')) / clock.length) : null,
+    prazo: withDue.length + stages.past ? clamp100(100 * (1 - (open.filter(t => t.late).length + stages.late) / (withDue.length + stages.past))) : null,
+    qualidade: ac.n ? clamp100(100 * ac.ok / ac.n) : null,
+    capacidade: started.length ? clamp100(100 * (1 - started.filter(t => !t.assignees.length).length / started.length) - 10 * overloaded) : null,
+    riscos: open.length ? clamp100(100 * (1 - (open.filter(t => t.blocked).length + open.filter(t => t.sla?.st === 'breach').length) / open.length)) : null,
+  };
+  const used = HEALTH_W.filter(d => parts[d.k] != null), wsum = used.reduce((s, d) => s + d.w, 0);
+  const score = wsum ? Math.round(used.reduce((s, d) => s + parts[d.k] * d.w, 0) / wsum) : null;
+  const critical = open.some(t => t.sla?.p === 'P1' && (t.sla.st === 'breach' || t.blocked));
+  const st = score == null ? 'na' : critical || score < 70 ? 'crit' : score < 85 ? 'att' : 'ok';
+  return { score, st, parts, critical, open: open.length, done: tasks.length - open.length, total: tasks.length };
+}

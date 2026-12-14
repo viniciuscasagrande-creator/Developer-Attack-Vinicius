@@ -1085,7 +1085,20 @@ button.prow:hover .lab { color: var(--accent-ink); }
 
 /* Quadro: colunas vazias recolhidas (continuam aceitando arrastar) */
 .board-bar { display: flex; justify-content: flex-end; padding: 10px 20px 0; }
-.bcol.mini { flex: 0 0 44px; cursor: pointer; align-items: center; padding: 10px 0; min-height: 180px; }
-.bcol.mini .vlab { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; display: flex; gap: 8px; align-items: center; }
-.bcol.mini .vlab i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
+.bcol.mini { flex: 0 0 170px; cursor: pointer; padding: 10px 10px 12px; gap: 6px; }
+.bcol.mini .bcol-h { padding: 0; }
+.bcol.mini .hint { font-size: 12px; color: var(--muted); }
 .bcol.mini:hover { background: color-mix(in srgb, var(--c) 12%, var(--sunken)); }
+
+/* ---------- Torre de Controle ---------- */
+.tw-list { display: grid; gap: 4px; }
+.tw-proj, .tw-alert { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px; border-radius: var(--r-sm); font-size: 13px; }
+.tw-proj:hover, .tw-alert:hover { background: var(--sunken); }
+.tw-proj .nm, .tw-alert .nm { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tw-proj .nm > *, .tw-alert .nm > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-proj .sc { width: 34px; text-align: right; font-variant-numeric: tabular-nums; font-size: 15px; }
+.tw-alert { border-left: 3px solid var(--c, var(--line-2)); }
+.tw-alert.bad { --c: var(--red); } .tw-alert.warn { --c: var(--amb); } .tw-alert.info { --c: var(--blue); }
+.tw-alert > svg { color: var(--c); flex: none; }
+.tw-alert .act { font-size: 12px; color: var(--muted); flex: 0 1 150px; text-align: right; }
+@media (max-width: 1100px) { .tower .grid2 { grid-template-columns: minmax(0, 1fr) !important; } .tw-alert .act { display: none; } }

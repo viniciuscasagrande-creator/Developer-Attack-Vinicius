@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { openDb, pgAdapter, readSeed } from '../src/db.js';
 import { Store } from '../src/store.js';
 import { createApp } from '../src/app.js';
-import { biz, sla, prio, H } from '../../shared/domain.js';
+import { biz, sla, prio, H, slaLevel, projectHealth, isBlockedStatus } from '../../shared/domain.js';
 
 const ENGINES = {
   sqlite: () => openDb({ url: '', file: ':memory:' }),
@@ -733,5 +733,22 @@ describe('relatórios de projeto · acesso', () => {
       assert.equal(r.status, 200);
       assert.match(sent[0].html, /Relatório de projeto/);
     } finally { server.close(); }
+  });
+});
+
+describe('Torre de Controle (regras)', () => {
+  test('régua de SLA, bloqueio e Health Score', () => {
+    assert.deepEqual([0, 0.5, 0.8, 0.95, 1.2].map(p => slaLevel(p).k), ['normal', 'obs', 'att', 'crit', 'viol']);
+    assert.equal(isBlockedStatus({ k: 'blocked', type: 'pause', n: 'Bloqueado' }), true);
+    assert.equal(isBlockedStatus({ k: 'review', type: 'pause', n: 'Aguardando validação' }), false);
+    const T = (o = {}) => ({ done: false, started: true, blocked: false, late: false, hasDue: false, sla: { st: 'ok', p: 'P3' }, assignees: [1], ...o });
+    assert.equal(projectHealth({ tasks: [] }).st, 'na');
+    const good = projectHealth({ tasks: [T(), T({ done: true, sla: { st: 'met', p: 'P2' } })], ac: { ok: 2, n: 2 } });
+    assert.equal(good.score, 100); assert.equal(good.st, 'ok');
+    assert.equal(good.parts.prazo, null); // sem prazos: dimensão sai da conta
+    const p1 = projectHealth({ tasks: [T({ sla: { st: 'breach', p: 'P1' } }), ...Array.from({ length: 9 }, () => T())] });
+    assert.equal(p1.critical, true); assert.equal(p1.st, 'crit'); // P1 violado: crítico mesmo com média alta
+    const mid = projectHealth({ tasks: [T({ hasDue: true, late: true }), T({ hasDue: true })] });
+    assert.equal(mid.parts.prazo, 50); assert.equal(mid.st, 'att');
   });
 });

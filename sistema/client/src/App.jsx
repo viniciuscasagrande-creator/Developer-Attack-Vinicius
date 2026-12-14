@@ -10,6 +10,7 @@ import Bell from './Bell.jsx';
 import { Modals, Palette } from './Modals.jsx';
 import { LoginGate, InviteGate, UserGate } from './Gates.jsx';
 import Home from './views/Home.jsx';
+import Tower from './views/Tower.jsx';
 import Inbox from './views/Inbox.jsx';
 import SpaceView from './views/Space.jsx';
 import ListPage from './views/ListPage.jsx';
@@ -173,6 +174,7 @@ export default function App() {
     <div className={'app ' + (sideOpen ? 'side-open' : '')}>
       <nav className="rail" aria-label="Atalhos">
         <div className="mark logo" title="Developer-Attack-Vinicius"><img src="/brand/shield-64.png" alt="Developer-Attack-Vinicius" /></div>
+        <a href="#/torre" className={route.kind === 'torre' ? 'on' : ''} title="Torre de Controle"><I n="target" /></a>
         <a href="#/home" className={route.kind === 'home' ? 'on' : ''} title="Início"><I n="home" /></a>
         <a href="#/inbox" className={route.kind === 'inbox' ? 'on' : ''} title="Caixa de entrada"><I n="inbox" />{unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}</a>
         <a href="#/atividade" className={route.kind === 'atividade' ? 'on' : ''} title="Atividade da equipe"><I n="pulse" /></a>
@@ -196,6 +198,7 @@ export default function App() {
         <button className="side-search" onClick={() => setPalette(true)}><I n="search" />Buscar…<kbd>Ctrl K</kbd></button>
         <div className="side-nav">
           {radarL && <a className={'nitem ' + (route.kind === 'l' && +route.a === radarL.id && (route.b || 'visao') === 'visao' ? 'on' : '')} href={`#/l/${radarL.id}/visao`}><I n="chart" />Visão geral</a>}
+          <a className={'nitem ' + (route.kind === 'torre' ? 'on' : '')} href="#/torre"><I n="target" />Torre de Controle</a>
           <a className={'nitem ' + (route.kind === 'home' ? 'on' : '')} href="#/home"><I n="home" />Início</a>
           <a className={'nitem ' + (route.kind === 'inbox' ? 'on' : '')} href="#/inbox"><I n="inbox" />Caixa de entrada{unread > 0 && <span className="pill">{unread}</span>}</a>
           <a className={'nitem ' + (route.kind === 'atividade' ? 'on' : '')} href="#/atividade"><I n="pulse" />Atividade</a>
@@ -302,6 +305,7 @@ function Main({ route, S, open, newTask, setModal, confirm, prompt, showMsg, und
   );
   const k = route.kind;
   if (k === 'inbox') return <>{top(<b>Caixa de entrada</b>)}<Inbox open={open} setModal={setModal} /></>;
+  if (k === 'torre') return <>{top(<b>Torre de Controle</b>)}<Tower open={open} /></>;
   if (k === 'atividade') return <>{top(<b>Atividade da equipe</b>)}<Feed open={open} /></>;
   if (k === 'relatorios') return <>{top(<><a href="#/relatorios">Relatórios de projeto</a>{route.a === 'modelos' && <><span className="sep">/</span><b>Modelos salvos</b></>}</>)}<ReportsPage key={route.a === 'modelos' ? 'tpl' : 'rep'} view={route.a} guest={guest} confirm={confirm} /></>;
   if (k === 'r') {
