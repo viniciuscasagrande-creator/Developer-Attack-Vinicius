@@ -108,16 +108,20 @@ export function listen({ onChange, onStatus }) {
 
 /** Tempo real por consulta (Vercel): pergunta a revisão a cada poucos segundos, só com a aba visível. */
 export function poll({ onRev, onStatus, every = 3000 }) {
-  let stop = false, timer = null;
+  // Um só laço: se uma consulta já está em andamento, voltar à aba não abre um segundo.
+  let stop = false, timer = null, busy = false;
   const tick = async () => {
-    if (stop) return;
+    if (stop || busy) return;
+    busy = true;
+    clearTimeout(timer);
     if (document.visibilityState === 'visible') {
       try { const h = await api.health(); onStatus('live'); if (h.rev) onRev(h.rev); }
       catch { onStatus('reconnecting'); }
     }
-    timer = setTimeout(tick, every);
+    busy = false;
+    if (!stop) timer = setTimeout(tick, every);
   };
-  const onVis = () => { if (document.visibilityState === 'visible') { clearTimeout(timer); tick(); } };
+  const onVis = () => { if (document.visibilityState === 'visible') tick(); };
   document.addEventListener('visibilitychange', onVis);
   tick();
   return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };

@@ -6,7 +6,7 @@ import { useApp } from './store.jsx';
 import { api } from './api.js';
 import I from './icons.jsx';
 import {
-  PRIOS, prioInfo, userById, tagById, tagsOfSpace, listOfTask, statusesOfTask, statusOfTask, dueT, isLateT, isDoneT, friendlyDay, initials, COLORS,
+  PRIOS, prioInfo, userById, tagById, tagsOfSpace, listOfTask, statusesOfTask, statusOfTask, dueT, isLateT, isDoneT, friendlyDay, initials, COLORS, isoDay,
 } from './model.js';
 
 // ---------- campo de senha com "ver senha" ----------
@@ -49,8 +49,11 @@ export function Pop({ anchor, onClose, children, width, align = 'left' }) {
   );
 }
 /** Botão que abre um popover. render(close) devolve o conteúdo. */
-export function PopBtn({ className, title, children, render, width, align, disabled, ...rest }) {
+/** write: o seletor grava algo; para convidado e somente visualização ele vira só leitura (o servidor recusaria). */
+export function PopBtn({ className, title, children, render, width, align, disabled, write, ...rest }) {
   const [a, setA] = useState(null);
+  const { S } = useApp();
+  if (write && ['guest', 'viewer'].includes(S?.me?.role)) return <span className={className + ' ro'} style={rest.style}>{children}</span>;
   return (
     <>
       <button type="button" className={className} title={title} disabled={disabled} {...rest}
@@ -112,7 +115,7 @@ export function StatusBtn({ t, compact }) {
   const st = statusOfTask(S, t);
   const list = statusesOfTask(S, t);
   return (
-    <PopBtn className={'stbtn ' + (compact ? 'compact' : '')} style={{ '--c': st.c }} title={compact ? st.n + ' · mudar status' : 'Mudar status'} width={240}
+    <PopBtn write className={'stbtn ' + (compact ? 'compact' : '')} style={{ '--c': st.c }} title={compact ? st.n + ' · mudar status' : 'Mudar status'} width={240}
       render={close => (
         <>
           <div className="ph">Status</div>
@@ -135,7 +138,7 @@ export function PrioFlag({ t, label = true }) {
 export function PrioBtn({ t, className = 'cell-btn' }) {
   const { act } = useApp();
   return (
-    <PopBtn className={className} title="Prioridade" width={200}
+    <PopBtn write className={className} title="Prioridade" width={200}
       render={close => (
         <>
           <div className="ph">Prioridade</div>
@@ -173,7 +176,7 @@ export function UsersPicker({ selected, onChange, close }) {
 export function AssigneeBtn({ t, className = 'cell-btn', size = '' }) {
   const { act } = useApp();
   return (
-    <PopBtn className={className} title="Responsáveis" width={260}
+    <PopBtn write className={className} title="Responsáveis" width={260}
       render={close => <UsersPicker selected={t.assignees} close={close} onChange={ids => act(() => api.setAssignees(t.id, ids), null)} />}>
       <Avatars ids={t.assignees} size={size} />
     </PopBtn>
@@ -210,7 +213,7 @@ export function TagsBtn({ t, className = 'cell-btn' }) {
   const { S, act } = useApp();
   const l = listOfTask(S, t);
   return (
-    <PopBtn className={className} title="Tags" width={260}
+    <PopBtn write className={className} title="Tags" width={260}
       render={() => <TagsPicker spaceId={l.space_id} selected={t.tags} onChange={ids => act(() => api.setTags(t.id, ids), null)} />}>
       {t.tags.length ? t.tags.map(id => <Tag key={id} g={tagById(S, id)} />) : <span className="faint">—</span>}
     </PopBtn>
@@ -228,13 +231,13 @@ export function DueLabel({ t }) {
 export function DueBtn({ t, className = 'cell-btn' }) {
   const { act } = useApp();
   return (
-    <PopBtn className={className} title="Prazo" width={240}
+    <PopBtn write className={className} title="Prazo" width={240}
       render={close => (
         <>
           <div className="ph">Prazo</div>
           <div className="pf"><input className="inp" type="date" defaultValue={t.due} autoFocus onChange={e => { act(() => api.updateTask(t.id, { due: e.target.value }), 'Prazo salvo'); }} /></div>
           {[['Hoje', 0], ['Amanhã', 1], ['Em 1 semana', 7]].map(([n, d]) => (
-            <button key={n} className="opt" onClick={() => { close(); const x = new Date(); x.setDate(x.getDate() + d); act(() => api.updateTask(t.id, { due: x.toISOString().slice(0, 10) }), 'Prazo: ' + n.toLowerCase()); }}>
+            <button key={n} className="opt" onClick={() => { close(); const x = new Date(); x.setDate(x.getDate() + d); act(() => api.updateTask(t.id, { due: isoDay(x) }), 'Prazo: ' + n.toLowerCase()); }}>
               <I n="cal" />{n}
             </button>
           ))}

@@ -57,20 +57,29 @@ export const prio = t => prioOf(t.imp, t.urg);
 
 export const H = 36e5;
 
-/** Milissegundos úteis entre a e b (seg–sex, das h0 às h1). */
+/**
+ * Calendário de trabalho no horário de Brasília (UTC−3, sem horário de verão desde 2019).
+ * Fixo de propósito: o servidor na Vercel roda em UTC e o navegador no fuso local; os dois precisam
+ * contar as mesmas horas úteis. wall() devolve um Date para ler com getUTC*; atWall() faz o caminho inverso.
+ */
+export const TZ_OFF = -3 * H;
+export const wall = ts => new Date(+ts + TZ_OFF);
+export const atWall = (y, m, d, h = 0) => Date.UTC(y, m, d, h) - TZ_OFF;
+/** Instante de um dia 'AAAA-MM-DD' às h horas (Brasília). */
+export const dayAt = (s, h = 0) => { const [y, m, d] = s.split('-').map(Number); return atWall(y, m - 1, d, h); };
+
+/** Milissegundos úteis entre a e b (seg–sex, das h0 às h1, horário de Brasília). */
 export function biz(a, b, cfg) {
   a = +a; b = +b;
   if (!(b > a)) return 0;
-  let t = new Date(a), tot = 0, guard = 0;
-  while (+t < b && guard++ < 1000) {
-    const w = t.getDay();
+  let t = a, tot = 0, guard = 0;
+  while (t < b && guard++ < 20000) {
+    const d = wall(t), y = d.getUTCFullYear(), m = d.getUTCMonth(), dd = d.getUTCDate(), w = d.getUTCDay();
     if (w > 0 && w < 6) {
-      const ds = new Date(t.getFullYear(), t.getMonth(), t.getDate(), cfg.h0);
-      const de = new Date(t.getFullYear(), t.getMonth(), t.getDate(), cfg.h1);
-      const s = Math.max(+t, +ds), e = Math.min(b, +de);
+      const s = Math.max(t, atWall(y, m, dd, cfg.h0)), e = Math.min(b, atWall(y, m, dd, cfg.h1));
       if (e > s) tot += e - s;
     }
-    t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+    t = atWall(y, m, dd + 1);
   }
   return tot;
 }
@@ -82,8 +91,8 @@ export const fmtH = h => {
 };
 
 const pad = n => String(n).padStart(2, '0');
-export const fD = ts => { if (!ts) return '—'; const d = new Date(ts); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1); };
-export const fDT = ts => { if (!ts) return '—'; const d = new Date(ts); return fD(ts) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+export const fD = ts => { if (!ts) return '—'; const d = wall(ts); return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1); };
+export const fDT = ts => { if (!ts) return '—'; const d = wall(ts); return fD(ts) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
 export const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export const parseDay = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 
@@ -100,6 +109,7 @@ export function sla(t, cfg, now = Date.now()) {
   const left = (tgt - el) / H;
   let st, lab;
   if (t.resolvedAt) { st = pct <= 1 ? 'met' : 'late'; lab = pct <= 1 ? 'SLA cumprido' : 'Resolvido fora do SLA'; }
+  else if (t.pauseStart && pct >= 1) { st = 'breach'; lab = 'Violado há ' + fmtH(-left) + ' · pausado'; }
   else if (t.pauseStart) { st = 'wait'; lab = 'Pausado · ' + fmtH(left) + ' rest.'; }
   else if (pct >= 1) { st = 'breach'; lab = 'Violado há ' + fmtH(-left); }
   else if (pct >= 0.75) { st = 'risk'; lab = 'Em risco · ' + fmtH(left); }
@@ -107,11 +117,12 @@ export function sla(t, cfg, now = Date.now()) {
   return { p, st, lab, pct, el, tgt: pol.s, left, rEl, rOk, resp: !!t.respondedAt, rt: pol.r };
 }
 
-/** Prazo da atividade: o próprio, ou o fim da etapa, às 18h. */
+/** Prazo da atividade: o próprio, ou o fim da etapa, às 18h (Brasília). */
+export const DUE_H = 18;
 export function dueOf(t, etapas) {
-  if (t.due) { const d = parseDay(t.due); d.setHours(18); return d; }
+  if (t.due) return new Date(dayAt(t.due, DUE_H));
   const e = etapas.find(x => x.id === t.etapa);
-  if (e && e.e) { const d = parseDay(e.e); d.setHours(18); return d; }
+  if (e && e.e) return new Date(dayAt(e.e, DUE_H));
   return null;
 }
 export const isLate = (t, etapas, now = Date.now()) => {
@@ -130,6 +141,8 @@ export function applyStatus(t, k, cfg, now = Date.now(), list = null) {
   const type = statusOf(list, k).type;
   if (type !== 'backlog' && (!t.openedAt || (t.openedAt > now && type !== 'open'))) t.openedAt = now;
   if (t.pauseStart) { t.pausedMs = (t.pausedMs || 0) + biz(t.pauseStart, now, cfg); t.pauseStart = null; }
+  // Reaberta: o tempo em que ficou concluída não conta no SLA.
+  if (t.resolvedAt && type !== 'done') t.pausedMs = (t.pausedMs || 0) + biz(t.resolvedAt, now, cfg);
   if (type === 'pause') t.pauseStart = now;
   if (!t.respondedAt && ['active', 'pause', 'done'].includes(type)) t.respondedAt = now;
   t.resolvedAt = type === 'done' ? now : null;

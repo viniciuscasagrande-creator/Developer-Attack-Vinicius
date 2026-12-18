@@ -1,5 +1,6 @@
 // Acesso por senha única da equipe (APP_PASSWORD).
-// Depois do login, um cookie assinado (HMAC) vale por 30 dias. Trocar a senha derruba todas as sessões.
+// Depois do login, um cookie assinado (HMAC) vale por 30 dias. Trocar a senha da equipe não derruba as sessões
+// (use SESSION_SECRET novo para isso); trocar a senha de uma conta própria derruba as sessões dessa conta.
 import { createHash, createHmac, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
 
 const COOKIE = 'dav_s';
@@ -13,7 +14,9 @@ export function authConfig(env = process.env) {
     // Na Vercel, sem senha configurada o sistema não abre: evita publicar um painel editável por qualquer um.
     misconfigured: onVercel && !password,
     password,
-    secret: env.SESSION_SECRET || createHash('sha256').update('dav-session:' + password).digest('hex'),
+    // Sem SESSION_SECRET, o app usa um segredo aleatório guardado no banco (Store.sessionSecret).
+    // Nunca derivar da senha da equipe: quem soubesse a senha conseguiria assinar a sessão de qualquer conta.
+    secret: env.SESSION_SECRET || null,
     secure: onVercel || env.NODE_ENV === 'production',
   };
 }
@@ -46,8 +49,14 @@ export function session(req, cfg) {
   if (!sig || !(+exp > Date.now() / 1000)) return null;
   const payload = uidPart ? uidPart + '.' + exp : exp;
   if (!safeEq(sig, sign(cfg.secret, payload))) return null;
-  return { uid: uidPart ? +uidPart.slice(1) : null };
+  if (!uidPart) return { uid: null };
+  // "u<id>-<carimbo>": o carimbo vem do hash da senha; trocar a senha derruba as sessões antigas.
+  const body = uidPart.slice(1), i = body.indexOf('-');
+  return i < 0 ? { uid: +body, stamp: '' } : { uid: +body.slice(0, i), stamp: body.slice(i + 1) };
 }
+
+/** Carimbo curto do hash da senha da conta (vai assinado no cookie). */
+export const passStamp = passHash => createHash('sha256').update('dav-pass:' + String(passHash || '')).digest('base64url').slice(0, 10);
 
 export function isAuthed(req, cfg) {
   if (!cfg.required) return true;
@@ -69,9 +78,9 @@ export function checkPassword(given, cfg) {
   return cfg.required && timingSafeEqual(h(given), h(cfg.password));
 }
 
-export function sessionCookie(cfg, uid = null) {
+export function sessionCookie(cfg, uid = null, passHash = '') {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
-  const payload = uid ? `u${uid}.${exp}` : String(exp);
+  const payload = uid ? `u${uid}-${passStamp(passHash)}.${exp}` : String(exp);
   return `${COOKIE}=${payload}.${sign(cfg.secret, payload)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}${cfg.secure ? '; Secure' : ''}`;
 }
 

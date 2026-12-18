@@ -39,8 +39,9 @@ export const LIMITS = { sections: 120, text: 60000, rows: 500, cols: 12, cell: 2
 
 const str = (v, max = 500) => String(v ?? '').slice(0, max);
 const int = (v, a, b, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
-const num = v => { if (v === '' || v == null) return null; const n = Number(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
-const day = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+const num = v => { if (v === '' || v == null) return null; if (typeof v === 'number') return Number.isFinite(v) ? v : null; const n = Number(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+// Só datas que existem no calendário (2026-02-31 é descartada).
+const day = v => { const x = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) return ''; const [y, m, d] = x.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? x : ''; };
 const color = v => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : '');
 let seq = 0;
 export const newKey = () => 's' + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -65,6 +66,7 @@ export const blankItem = () => ({ id: '', title: '', tipo: 'Incidente', imp: 2, 
 
 /** Normaliza (e limita) uma seção vinda do cliente ou de um arquivo importado. */
 export function cleanSection(s) {
+  s = s && typeof s === 'object' ? s : {};
   const type = sectionType(s?.type) ? s.type : 'text';
   const out = { key: str(s?.key, 40) || newKey(), type, title: str(s?.title, 200) };
   switch (type) {
@@ -103,7 +105,8 @@ export function cleanSection(s) {
 }
 
 /** Campos do cabeçalho do relatório (metadados). */
-export function cleanMeta(m = {}) {
+export function cleanMeta(m) {
+  m = m && typeof m === 'object' ? m : {};
   return {
     subtitle: str(m.subtitle, 200),
     client: str(m.client, 120),            // destinatário / cliente / área
@@ -261,13 +264,21 @@ export function toMarkdown(r, cfg) {
     if (s.type === 'table') { L.push(`| ${s.head.map(cell).join(' | ')} |`, `|${' --- |'.repeat(s.head.length)}`); for (const row of s.rows) L.push(`| ${row.map(cell).join(' | ')} |`); }
     if (s.type === 'chart') { L.push(`| Item | Valor${s.unit ? ` (${s.unit})` : ''} |`, '| --- | --- |'); for (const b of s.bars) L.push(`| ${cell(b.label)} | ${b.value} |`); }
     if (s.type === 'items') {
-      L.push('| ID | Item | Tipo ITIL | Prioridade | Status | Responsável | Prazo |', '| --- | --- | --- | --- | --- | --- | --- |');
-      for (const i of s.items) L.push(`| ${cell(i.id)} | ${cell(i.title)} | ${i.tipo} | ${itil(i, cfg).name} | ${i.status} | ${cell(i.owner)} | ${i.due || '-'} |`);
+      L.push('| ID | Item | Tipo ITIL | Prioridade | Status | Responsável | Prazo | Descrição |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+      for (const i of s.items) L.push(`| ${cell(i.id)} | ${cell(i.title)} | ${i.tipo} | ${itil(i, cfg).name} | ${i.status} | ${cell(i.owner)} | ${i.due || '-'} | ${cell(i.desc)} |`);
     }
     if (s.type === 'checklist') for (const c of s.checks) L.push(`- [${c.ok ? 'x' : ' '}] ${c.t}`);
     if (s.type === 'image') L.push(`_Imagem: ${s.caption || s.name || 'sem legenda'}_`);
     if (s.type === 'signatures') for (const g of s.signs) L.push(`- ${g.role}: ${g.name || '________________'}${g.date ? ` · ${g.date}` : ''}`);
   }
+  // Metodologia obrigatória em toda exportação (a importação pula esta seção).
+  const hh = n => String(n ?? '').padStart(2, '0');
+  L.push('', '## Metodologia: gestão por SLA (ITIL)', '',
+    '- Toda atividade tem tipo ITIL (Incidente, Problema, Requisição de mudança, Requisição de serviço), prioridade pela matriz impacto × urgência e prazos de resposta e resolução em horas úteis.',
+    '- Prioridade (impacto × urgência, 1 alto a 3 baixo): soma até 2 = P1; 3 = P2; 4 = P3; 5 ou mais = P4.',
+    `- Horário comercial: ${hh(cfg?.h0 ?? 9)}:00 às ${hh(cfg?.h1 ?? 18)}:00, dias úteis. O relógio do SLA pausa em "Aguardando validação" e "Bloqueado".`,
+    '', '| Prioridade | Resposta | Resolução |', '| --- | --- | --- |',
+    ...['P1', 'P2', 'P3', 'P4'].map(p => `| ${p} | ${cfg?.sla?.[p]?.r ?? '-'} h úteis | ${cfg?.sla?.[p]?.s ?? '-'} h úteis |`));
   L.push('', '---', '_Gestão por SLA (ITIL) · Developer-Attack-Vinicius_');
   return L.join('\n');
 }

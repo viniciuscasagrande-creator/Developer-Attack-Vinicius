@@ -328,6 +328,9 @@ function BackupBox({ close, setModal }) {
   );
 }
 
+// Ações que gravam: escondidas para convidado e somente visualização (o servidor recusaria).
+const WRITE_ACTS = ['Nova tarefa', 'Novo espaço', 'Desfazer a última mudança', 'Importar documento como tarefas', 'Pessoas e permissões'];
+
 /** Paleta de comandos (Ctrl+K): tarefas, listas, espaços, páginas e ações. */
 export function Palette({ close, open, newTask, setModal }) {
   const { S, undo } = useApp();
@@ -344,7 +347,7 @@ export function Palette({ close, open, newTask, setModal }) {
       { g: 'Ações', k: 'Caixa de entrada', hint: '', icon: 'inbox', run: () => go('inbox') },
       { g: 'Ações', k: 'Atividade da equipe', hint: '', icon: 'pulse', run: () => go('atividade') },
       { g: 'Ações', k: 'Pessoas e permissões', hint: '', icon: 'people', run: () => go('pessoas') },
-    ];
+    ].filter(a => !['guest', 'viewer'].includes(S.me?.role) || !WRITE_ACTS.includes(a.k));
     const nav = [
       ...S.spaces.map(s => ({ g: 'Espaços e listas', k: s.name, hint: 'espaço', icon: 'layers', run: () => go('s/' + s.id) })),
       ...S.lists.map(l => ({ g: 'Espaços e listas', k: l.name, hint: pathOf(S, l.id).slice(0, -1).map(x => x.name).join(' / '), icon: 'list', run: () => go('l/' + l.id) })),

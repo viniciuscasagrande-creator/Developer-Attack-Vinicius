@@ -68,8 +68,9 @@ export default function App() {
     const onKey = e => {
       const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); return; }
-      if (e.key === 'Escape') { if (palette) setPalette(false); else if (modal) setModal(null); else if (openId) setOpenId(null); return; }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey || !S || ['guest', 'viewer'].includes(me?.role)) return;
+      // Esc dentro de um campo: tira o foco antes (o onBlur salva título/descrição), depois fecha.
+      if (e.key === 'Escape') { if (typing) e.target.blur?.(); if (palette) setPalette(false); else if (modal) setModal(null); else if (openId) setOpenId(null); return; }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || !S || palette || modal || openId || ['guest', 'viewer'].includes(me?.role)) return;
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newTask(); }
       else if (e.key === '/') { const s = document.querySelector('[data-search]'); if (s) { e.preventDefault(); s.focus(); } }
     };
@@ -112,7 +113,12 @@ export default function App() {
         <div className="mark logo" style={{ animation: 'none' }}><img src="/brand/shield-192.png" alt="" /></div>
         <h2>Servidor indisponível</h2><p className="muted" style={{ maxWidth: 460 }}>{error}</p>
         <p className="note" style={{ maxWidth: 460 }}>{health?.misconfigured ? 'Cadastre APP_PASSWORD nas variáveis de ambiente do projeto.' : <ServerHint error={error} />}</p>
-        <button className="btn pri" onClick={() => location.reload()}>Tentar de novo</button>
+        <div className="row-gap" style={{ justifyContent: 'center' }}>
+          <button className="btn pri" onClick={() => location.reload()}>Tentar de novo</button>
+          {/* Quem virou "só convite" ou foi desativado não pode mais usar o nome guardado: deixa trocar ou entrar com a própria conta. */}
+          {getUser() && <button className="btn" onClick={() => { setUser(''); location.reload(); }}>Trocar de pessoa</button>}
+          {health?.authRequired && <button className="btn" onClick={() => logout().then(() => location.reload())}>Entrar com minha conta</button>}
+        </div>
       </div>
     );
   }
@@ -363,7 +369,7 @@ function MeMenu({ me, personal, health, logout, switchUser, setModal }) {
           {!personal && <button className="opt" onClick={() => { setA(null); switchUser(); }}><I n="user" />Trocar de pessoa</button>}
           {personal && <button className="opt" onClick={() => { setA(null); setModal({ kind: 'password' }); }}><I n="key" />Trocar minha senha</button>}
           {me?.id && <button className="opt" onClick={() => { setA(null); setModal({ kind: 'email' }); }}><I n="bell" />Notificações por e-mail<span className="note" style={{ marginLeft: 'auto' }}>{u.notifyEmail ? 'ligadas' : 'desligadas'}</span></button>}
-          <button className="opt" onClick={() => { setA(null); setModal({ kind: 'backup' }); }}><I n="download" />Backup e importação</button>
+          {['admin', 'member'].includes(me?.role) && <button className="opt" onClick={() => { setA(null); setModal({ kind: 'backup' }); }}><I n="download" />Backup e importação</button>}
           {health?.authRequired && <><hr /><button className="opt danger" onClick={() => { setA(null); logout(); }}><I n="logout" />Sair</button></>}
         </Pop>
       )}

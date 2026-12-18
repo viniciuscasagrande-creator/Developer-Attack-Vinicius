@@ -22,7 +22,7 @@ export default function Feed({ open }) {
   const people = [...new Set(feed.map(e => e.author || 'Sistema'))];
   const list = feed.filter(e => {
     if (who && (e.author || 'Sistema') !== who) return false;
-    if (space) { const t = taskOf(e); if (!t || pathOf(S, t.list_id)[0]?.id !== space) return false; }
+    if (space) { const t = taskOf(e); if (!t || pathOf(S, t.list_id)[0]?.id !== +space) return false; }
     return true;
   });
   const byDay = list.reduce((m, e) => {
@@ -75,7 +75,7 @@ export default function Feed({ open }) {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         {head}
                         <div className="txt">{e.txt}</div>
-                        {t && <button className="lk note" onClick={() => open(t.id)}>{t.id} · {t.title}{path.length ? ' — ' + path.map(p => p.name).join(' › ') : ''} →</button>}
+                        {t && <button className="lk note" onClick={() => open(t.id)}>{t.id} · {t.t}{path.length ? ' — ' + path.map(p => p.name).join(' › ') : ''} →</button>}
                       </div>
                     </div>
                   );
@@ -85,7 +85,7 @@ export default function Feed({ open }) {
                       <div className="txt">{e.txt}</div>
                       {t && (
                         <div className="fc-task">
-                          <div className="fc-tt"><b>{t.id}</b> {t.title}</div>
+                          <div className="fc-tt"><b>{t.id}</b> {t.t}</div>
                           <div className="fc-path">{path.map(p => p.name).join(' › ')}</div>
                           {st && <span className="fc-st" style={{ '--c': st.c }}><i />{st.n}</span>}
                         </div>

@@ -19,8 +19,10 @@ export function AppProvider({ children }) {
 
   const notify = useCallback((msg, opts = {}) => setToast({ msg, id: Math.random(), ...opts }), []);
 
+  // Quem chama reload() durante uma carga em andamento espera a próxima carga terminar (dados frescos).
+  const waiters = useRef([]);
   const reload = useCallback(async () => {
-    if (loading.current) { again.current = true; return; }
+    if (loading.current) { again.current = true; return new Promise(r => waiters.current.push(r)); }
     loading.current = true;
     try {
       const [s, f] = await Promise.all([api.state(), api.feed()]);
@@ -34,7 +36,8 @@ export function AppProvider({ children }) {
       setS(s); setFeed(f); setError(null); setNow(Date.now());
     } catch (e) { setError(e.message); }
     loading.current = false;
-    if (again.current) { again.current = false; reload(); }
+    if (again.current) { again.current = false; return reload().then(() => { const w = waiters.current; waiters.current = []; w.forEach(f => f()); }); }
+    const w = waiters.current; waiters.current = []; w.forEach(f => f());
   }, [notify]);
 
   const boot = useCallback(async () => {

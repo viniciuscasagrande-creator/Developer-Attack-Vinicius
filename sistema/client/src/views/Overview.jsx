@@ -1,12 +1,11 @@
 // Visão geral da lista: indicadores, burndown (listas com etapas), distribuição por status, carga por pessoa e prazos.
 import { useMemo, useState } from 'react';
-import { WD, fD, parseDay, sla, prio, pctDone, inScope, currentStage, OUT_OF_SCOPE } from '@shared/domain.js';
+import { WD, fD, parseDay, sla, prio, pctDone, inScope, currentStage, OUT_OF_SCOPE, TCOL } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import I from '../icons.jsx';
 import { Avatar, Meter, Tag, ValChip, Dot, StatusBtn, DueLabel } from '../ui.jsx';
 import { tasksOfList, statusesOf, etapasOf, isDoneT, isLateT, dueT, tagsOfSpace, pct, go } from '../model.js';
 
-const TCOL = { 'Gestão': '#8a8f98', 'Filtro de faixa': '#d4002a', 'Descobrir Talentos': '#1240e0', 'Artistas Monitorados': '#e0a020', 'Regra de negócio': '#7a3cf0', 'Cards e Coletas': '#0aa5a5', 'Catálogo': '#b5338a' };
 
 export default function Overview({ l, open }) {
   const { S, now } = useApp();

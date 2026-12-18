@@ -107,7 +107,7 @@ function byTable(doc) {
   const iP = col(/prioridade/);
   const iDue = col(/prazo|vencimento|entrega|^data/);
   const iTipo = col(/^tipo|categoria|itil/);
-  const iId = col(/^(id|c[óo]d|n[ºo°]\.?|#|ref)/);
+  const iId = col(/^(id|c[óo]d|n[ºo°](\.|\s|$)|#|ref)/);
   const iS = col(/se[çc][ãa]o|grupo|tela|m[óo]dulo|etapa|[áa]rea|projeto/);
   const iA = col(/aceite|crit[ée]rio|resultado esperado/);
   if (iT < 0) iT = H.findIndex((_, i) => ![iD, iP, iDue, iTipo, iId, iS, iA].includes(i));

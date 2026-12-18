@@ -39,7 +39,7 @@ export function tableToSections(title, head, rows) {
     const items = rows.filter(r => String(r[iItem] || '').trim()).map(r => {
       let imp = 2, urg = 2;
       const p = String(r[iPrio] ?? '').match(/P([1-4])/);
-      if (iImp >= 0 && LV.indexOf(String(r[iImp]).trim()) > 0) { imp = LV.indexOf(String(r[iImp]).trim()); urg = Math.max(1, LVU.indexOf(String(r[iUrg]).trim())); }
+      if (iImp >= 0 && LV.indexOf(String(r[iImp]).trim()) > 0) { imp = LV.indexOf(String(r[iImp]).trim()); urg = iUrg >= 0 && LVU.indexOf(String(r[iUrg]).trim()) > 0 ? LVU.indexOf(String(r[iUrg]).trim()) : 2; }
       else if (p) [imp, urg] = PRIO_IMPURG['P' + p[1]];
       const [first, ...rest] = String(r[iItem]).split(NL);
       return {
@@ -73,7 +73,7 @@ export function tableToSections(title, head, rows) {
 
 /** Lê a tabela de dados do relatório ("Campo | Valor", "Código | ...", "Tipo ITIL | ...") para o cabeçalho. */
 function metaFromPairs(rows, meta) {
-  const get = (...ks) => { for (const k of ks) { const r = rows.find(x => norm(x[0]) === k); if (r && String(r[1]).trim() && String(r[1]).trim() !== '-') return String(r[1]).trim(); } return ''; };
+  const get = (...ks) => { for (const k of ks) { const r = rows.find(x => norm(x[0]) === k); if (r && String(r[1] ?? '').trim() && String(r[1] ?? '').trim() !== '-') return String(r[1] ?? '').trim(); } return ''; };
   const c = get('cliente / destinatário'); if (c) meta.client = c;
   const a = get('autor', 'elaborado por'); if (a) meta.author = a;
   const rv = get('revisado por'); if (rv) meta.reviewer = rv;
@@ -217,6 +217,7 @@ export function readMarkdown(txt, name = 'texto.md') {
   const sections = [];
   if (loose.length) sections.push({ ...blankSection('text'), title: 'Conteúdo', text: loose.join(NL).trim() });
   for (const c of chunks) {
+    if (AUTO.some(re => re.test(c.title))) continue; // seção que o sistema acrescenta na exportação
     const body = c.lines.join(NL).trim();
     if (/^resumo executivo$/i.test(c.title)) { meta.summary = body; continue; }
     const ls = body.split(NL).filter(l => l.trim());

@@ -1,7 +1,7 @@
 // Editor de relatório de projeto: cabeçalho (projeto, cliente, período, ITIL), seções de vários tipos,
 // salvamento automático com controle de versão, histórico, pré-visualização, exportação e envio por e-mail.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { marked } from 'marked';
+import { mdToHtml } from '../markdown.js';
 import { TIPOS, LV, LVU, fDT } from '@shared/domain.js';
 import {
   REPORT_STATUS, statusInfo, CONFIDENTIALITY, ITEM_STATUS, SECTION_TYPES, sectionType, blankSection, blankItem, cleanDoc, itil, newKey,
@@ -288,7 +288,7 @@ function SectionCard({ s, i, n, ro, collapsed, toggle, set, move, dup, del, spac
 // ---------------- editores de cada tipo ----------------
 function TextEd({ s, set }) {
   const [prev, setPrev] = useState(false);
-  const html = useMemo(() => (prev ? marked.parse(s.text || '') : ''), [prev, s.text]);
+  const html = useMemo(() => (prev ? mdToHtml(s.text) : ''), [prev, s.text]);
   return (
     <>
       <div className="rp-mini-bar">

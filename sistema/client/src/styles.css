@@ -1150,3 +1150,7 @@ button.prow:hover .lab { color: var(--accent-ink); }
 .tw-ruler th:nth-child(1), .tw-ruler td:nth-child(1) { width: 72px; }
 .tw-ruler th:nth-child(3), .tw-ruler td:nth-child(3) { width: 48px; }
 .tw-row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+
+/* seletor só leitura (convidado / somente visualização) */
+.ro { cursor: default; }
+.lrow .cell-btn.ro:hover, .tbl .cell-btn.ro:hover { background: none; }

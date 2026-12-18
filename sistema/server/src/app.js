@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError } from './store.js';
-import { authConfig, isAuthed, session, checkPassword, sessionCookie, clearCookie, hashPassword, verifyPassword } from './auth.js';
+import { authConfig, isAuthed, session, checkPassword, sessionCookie, clearCookie, hashPassword, verifyPassword, passStamp } from './auth.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = join(here, '..', '..', 'client', 'dist');
@@ -62,8 +62,8 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   const actor = async (req, store) => {
     const ses = auth.required ? session(req, auth) : null;
     if (ses?.uid) {
-      const u = await store.db.get('SELECT id, name, role, active FROM users WHERE id = ?', [ses.uid]);
-      if (u && u.active) return { ...u, personal: true };
+      const u = await store.db.get('SELECT id, name, role, active, pass_hash FROM users WHERE id = ?', [ses.uid]);
+      if (u && u.active && u.pass_hash && ses.stamp === passStamp(u.pass_hash)) { delete u.pass_hash; return { ...u, personal: true }; }
       return null;
     }
     const raw = req.get('x-user');
@@ -95,6 +95,12 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
 
   const api = express.Router();
 
+  // Segredo das sessões: SESSION_SECRET, ou um aleatório guardado no banco (igual em todas as instâncias).
+  api.use(async (_req, _res, next) => {
+    if (auth.secret || !auth.required || auth.misconfigured) return next();
+    try { auth.secret = await (await getStore()).sessionSecret(); next(); } catch (e) { next(e); }
+  });
+
   // ---------- abertas ----------
   api.get('/health', async (req, res, next) => {
     try {
@@ -121,7 +127,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
           await new Promise(r => setTimeout(r, 600));
           return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
         }
-        return res.set('Set-Cookie', sessionCookie(auth, u.id)).json({ ok: true, user: { id: u.id, name: u.name } });
+        return res.set('Set-Cookie', sessionCookie(auth, u.id, u.pass_hash)).json({ ok: true, user: { id: u.id, name: u.name } });
       }
       if (!auth.required) return res.json({ ok: true });
       if (!checkPassword(password, auth)) {
@@ -154,9 +160,10 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Informe um e-mail válido.');
       const other = await store.db.get('SELECT id FROM users WHERE email = ? AND id <> ?', [email, u.id]);
       if (other) throw new HttpError(400, 'Esse e-mail já está em uso.');
-      await store.db.run('UPDATE users SET email = ?, pass_hash = ? WHERE id = ?', [email, hashPassword(password), u.id]);
+      const ph = hashPassword(password);
+      await store.db.run('UPDATE users SET email = ?, pass_hash = ? WHERE id = ?', [email, ph, u.id]);
       await store.consumeInvite(req.params.token);
-      res.set('Set-Cookie', sessionCookie(auth, u.id)).json({ ok: true, user: { id: u.id, name: u.name } });
+      res.set('Set-Cookie', sessionCookie(auth, u.id, ph)).json({ ok: true, user: { id: u.id, name: u.name } });
     } catch (e) { next(e); }
   });
 
@@ -319,8 +326,10 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
     const u = await store.db.get('SELECT pass_hash FROM users WHERE id = ?', [req.actor.id]);
     if (!verifyPassword(String(req.body?.current || ''), u.pass_hash)) throw new HttpError(400, 'Senha atual incorreta.');
     if (String(req.body?.password || '').length < 8) throw new HttpError(400, 'A nova senha precisa de pelo menos 8 caracteres.');
-    await store.setPasswordHash(req.actor.id, hashPassword(req.body.password));
-    res.json({ ok: true });
+    const ph = hashPassword(req.body.password);
+    await store.setPasswordHash(req.actor.id, ph);
+    // As outras sessões desta conta caem; esta continua com um cookie novo.
+    res.set('Set-Cookie', sessionCookie(auth, req.actor.id, ph)).json({ ok: true });
   }));
 
   api.post('/undo', h(async (req, res, store) => ok(res, store, { label: await store.undo(who(req)) }), M));
@@ -355,10 +364,12 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
   }
 
   app.use((err, _req, res, _next) => {
-    const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
+    // Postgres recusa id que não é número ou fora da faixa (22P02 / 22003): é pedido inválido, não erro do servidor.
+    const badId = ['22P02', '22003'].includes(err.code);
+    const status = err.status || (err.type === 'entity.parse.failed' || badId ? 400 : 500);
     if (status === 500) console.error(err);
     // 503 = configuração pendente (banco, senha): a mensagem explica o que fazer.
-    res.status(status).json({ error: status === 500 ? 'Erro interno no servidor.' : err.message });
+    res.status(status).json({ error: status === 500 ? 'Erro interno no servidor.' : badId ? 'Identificador inválido.' : err.message });
   });
   return app;
 }

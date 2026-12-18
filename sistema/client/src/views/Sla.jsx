@@ -1,5 +1,5 @@
 // SLA ITIL da lista: política editável, matriz impacto × urgência e relógio por tarefa.
-import { LV, LVU, PN, fDT, prioOf, sla } from '@shared/domain.js';
+import { LV, LVU, PN, fDT, prioOf, sla, PRIO_IMPURG } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import { SlaChip, PrioFlag, Meter } from '../ui.jsx';
@@ -35,7 +35,7 @@ export default function Sla({ l, open, guest }) {
               <tbody>
                 {Object.keys(PN).map(p => (
                   <tr key={p}>
-                    <td><PrioFlag t={{ imp: { P1: 1, P2: 1, P3: 2, P4: 3 }[p], urg: { P1: 1, P2: 2, P3: 2, P4: 3 }[p] }} /></td>
+                    <td><PrioFlag t={{ imp: PRIO_IMPURG[p][0], urg: PRIO_IMPURG[p][1] }} /></td>
                     <td className="num"><input className="numin" type="number" min="0.5" step="0.5" disabled={!admin} defaultValue={c.sla[p].r} key={'r' + c.sla[p].r} onBlur={e => +e.target.value !== c.sla[p].r && setSla(p, 'r', e.target.value)} aria-label={'Resposta ' + p} /> h</td>
                     <td className="num"><input className="numin" type="number" min="1" step="1" disabled={!admin} defaultValue={c.sla[p].s} key={'s' + c.sla[p].s} onBlur={e => +e.target.value !== c.sla[p].s && setSla(p, 's', e.target.value)} aria-label={'Resolução ' + p} /> h</td>
                     <td className="muted" style={{ whiteSpace: 'normal' }}>{EX[p]}</td>

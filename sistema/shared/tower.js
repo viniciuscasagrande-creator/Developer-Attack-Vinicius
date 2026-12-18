@@ -4,7 +4,7 @@
 // Usado pelo React (aba Torre) e pelos testes do servidor. Regras de base ficam em domain.js.
 import {
   statusOf, statusesOf, sla, prio, biz, H, OUT_OF_SCOPE, parseDay, slaLevel, SLA_LEVELS, isBlockedStatus,
-  WIP_DEFAULT, projectHealth, dueOf, fmtH,
+  WIP_DEFAULT, projectHealth, dueOf, fmtH, wall, atWall, dayAt, DUE_H,
 } from './domain.js';
 
 /** Severidade do alerta → prioridade ITIL usada como prazo de tratamento (tempo de resposta da política). */
@@ -23,13 +23,13 @@ export const LEVELS = [
   { k: 'operacional', n: 'Operacional', d: 'Tarefas críticas, bloqueios, incidentes, vencimentos e fila de ação' },
 ];
 
-/** Soma horas úteis a um instante (mesmo calendário de biz()). */
+/** Soma horas úteis a um instante (mesmo calendário de biz(): horário de Brasília). */
 export function addBiz(ts, hours, cfg) {
   let t = +ts, left = hours * H, guard = 0;
   while (left > 0 && guard++ < 400) {
-    const d = new Date(t), w = d.getDay();
-    const ds = +new Date(d.getFullYear(), d.getMonth(), d.getDate(), cfg.h0), de = +new Date(d.getFullYear(), d.getMonth(), d.getDate(), cfg.h1);
-    if (w === 0 || w === 6 || t >= de) { t = +new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, cfg.h0); continue; }
+    const d = wall(t), y = d.getUTCFullYear(), m = d.getUTCMonth(), dd = d.getUTCDate(), w = d.getUTCDay();
+    const ds = atWall(y, m, dd, cfg.h0), de = atWall(y, m, dd, cfg.h1);
+    if (w === 0 || w === 6 || t >= de) { t = atWall(y, m, dd + 1, cfg.h0); continue; }
     if (t < ds) t = ds;
     const step = Math.min(left, de - t);
     t += step; left -= step;
@@ -38,7 +38,7 @@ export function addBiz(ts, hours, cfg) {
 }
 
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
-const stageEnd = e => { const d = parseDay(e.e); d.setHours(18); return +d; };
+const stageEnd = e => dayAt(e.e, DUE_H);
 
 /** Linha de tempo de status a partir do histórico ("Status: A → B"). */
 function transitions(t) {
@@ -98,7 +98,7 @@ export function buildTower(S, { now = Date.now(), since = now - 7 * 864e5, wip }
   // ---- cronogramas (etapas de todas as listas com etapas) ----
   const schedule = S.lists.filter(l => l.settings?.stages).flatMap(l => stagesOf(l.id).filter(e => e.id < OUT_OF_SCOPE).map(e => {
     const a = rows.filter(r => r.l.id === l.id && r.t.etapa === e.id), d = a.filter(r => r.done).length;
-    const end = e.e ? stageEnd(e) : null, start = e.s ? +parseDay(e.s) : null;
+    const end = e.e ? stageEnd(e) : null, start = e.s ? dayAt(e.s) : null;
     const prog = a.length ? d / a.length : 1;
     let state = 'ok';
     if (e.val === 'aprovada') state = 'done';
@@ -258,7 +258,7 @@ export function buildTower(S, { now = Date.now(), since = now - 7 * 864e5, wip }
     leadTime: avg(doneP.filter(r => r.t.created_at).map(r => (r.t.resolvedAt - r.t.created_at) / 864e5)),
     cycleTime: avg(doneP.filter(r => r.t.respondedAt).map(r => biz(r.t.respondedAt, r.t.resolvedAt, cfg) / H)),
     mttr: avg(doneP.filter(r => r.t.tipo === 'Incidente' && r.t.openedAt).map(r => Math.max(0, biz(r.t.openedAt, r.t.resolvedAt, cfg) - (r.t.pausedMs || 0)) / H)),
-    reopenRate: rows.filter(r => r.done).length ? 100 * rows.filter(r => r.reopened).length / rows.filter(r => r.done).length : null,
+    reopenRate: (() => { const base = rows.filter(r => r.done || r.reopened); return base.length ? 100 * base.filter(r => r.reopened).length / base.length : null; })(),
     adherence: withDueP.length ? 100 * withDueP.filter(r => r.t.resolvedAt <= r.due).length / withDueP.length : null,
     homolog: avg(homolog),
     wip, alertsOpen: alerts.filter(a => a.status !== 'closed').length,

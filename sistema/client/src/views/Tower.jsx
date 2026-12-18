@@ -2,7 +2,7 @@
 // (projetos) que a pessoa pode ver. Consolidação em shared/tower.js; regras de base em shared/domain.js.
 // Rotas: #/torre/<aba> (visao, projetos, alertas, riscos, capacidade, cronogramas, aceite, relatorios, insights).
 import { useMemo, useState } from 'react';
-import { fmtH, fD, fDT, HEALTH_W, HEALTH_ST } from '@shared/domain.js';
+import { fmtH, fD, fDT, HEALTH_W, HEALTH_ST, PRIO_IMPURG } from '@shared/domain.js';
 import { buildTower, executiveSummary, ALERT_SEV, ALERT_ORIGINS, ALERT_STATUS, LEVELS } from '@shared/tower.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
@@ -116,7 +116,7 @@ function AlertRow({ a, open, canAct, treat, full }) {
         <span className="note">{a.origin} · {a.project} · {a.who}{full ? ` · ${a.desc} ${a.impact}` : ` · ${a.desc}`}</span>
         <span className="note">Ação: {a.act} · tratar até <span style={a.overdue ? { color: 'var(--red)', fontWeight: 600 } : {}}>{fDT(a.deadline)}</span>{a.treat && a.status !== 'open' ? ` · ${ALERT_STATUS[a.status]} por ${a.treat.by || '—'} em ${fDT(a.treat.at)}${a.treat.note ? ': ' + a.treat.note : ''}` : ''}</span>
       </button>
-      {a.p && <PrioFlag t={{ imp: { P1: 1, P2: 1, P3: 2, P4: 3 }[a.p], urg: { P1: 1, P2: 2, P3: 2, P4: 3 }[a.p] }} label={false} />}
+      {a.p && <PrioFlag t={{ imp: PRIO_IMPURG[a.p][0], urg: PRIO_IMPURG[a.p][1] }} label={false} />}
       {canAct && (
         <span className="tw-acts">
           {a.status === 'open' && <button className="btn sm" onClick={() => treat(a, 'ack')} title="Registrar que está em tratamento">Tratar</button>}

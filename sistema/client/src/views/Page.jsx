@@ -1,6 +1,6 @@
 // Docs: páginas em Markdown. A ata ganha links de tempo; a transcrição vira falas pesquisáveis.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { marked } from 'marked';
+import { mdToHtml } from '../markdown.js';
 import { fDT } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
@@ -13,18 +13,22 @@ export default function PageView({ p, arg, confirm, guest }) {
   const [edit, setEdit] = useState(arg === 'editar');
   const [title, setTitle] = useState(p.title);
   const [body, setBody] = useState('');
-  useEffect(() => { api.page(p.id).then(d => { setDoc(d); setBody(d.body); }).catch(e => notify(e.message, { error: true })); }, [p.id, p.updated_at, notify]);
+  const editing = useRef(edit);
+  editing.current = edit;
+  // Recarrega quando a página muda no servidor, sem apagar o que está sendo digitado no editor.
+  useEffect(() => { api.page(p.id).then(d => { setDoc(d); if (!editing.current) setBody(d.body); }).catch(e => notify(e.message, { error: true })); }, [p.id, p.updated_at, notify]);
   useEffect(() => setTitle(p.title), [p.title]);
   const lines = useMemo(() => (doc?.body || '').trim().split('\n').map(l => { const m = l.match(/^\[(\d\d:\d\d)\]\s?(.*)$/); return m ? { t: m[1], x: m[2] } : null; }).filter(Boolean), [doc]);
   const isTranscript = lines.length > 20 && lines.length > (doc?.body || '').split('\n').length * 0.6;
   const trPage = S.pages.find(x => x.id !== p.id && /transcri/i.test(x.title));
   const html = useMemo(() => {
     if (!doc || isTranscript) return '';
-    return marked.parse(doc.body || '').replace(/\[(\d\d:\d\d)((?:[^\]<]{0,40}))\]/g,
+    return mdToHtml(doc.body).replace(/\[(\d\d:\d\d)((?:[^\]<]{0,40}))\]/g,
       (_m, t, rest) => (trPage ? `<a class="ts" href="#/p/${trPage.id}/${t}">[${t}${rest}]</a>` : `[${t}${rest}]`));
   }, [doc, isTranscript, trPage]);
   const save = async () => {
-    await act(() => api.updatePage(p.id, { title, body }), 'Página salva', { undoable: false });
+    try { await act(() => api.updatePage(p.id, { title, body }), 'Página salva', { undoable: false, rethrow: true }); }
+    catch { return; } // falhou: mantém o editor aberto com o texto
     setEdit(false);
     if (arg === 'editar') go('p/' + p.id);
   };

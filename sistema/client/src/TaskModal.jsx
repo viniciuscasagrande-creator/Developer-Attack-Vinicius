@@ -210,6 +210,7 @@ function FieldProp({ t, f, disabled }) {
 
 function TimeProp({ t, me }) {
   const { act } = useApp();
+  const ro = ['guest', 'viewer'].includes(me?.role);
   const mine = runningTimer(t, me?.id);
   const [tick, setTick] = useState(Date.now());
   useEffect(() => { if (!mine) return; const i = setInterval(() => setTick(Date.now()), 1000); return () => clearInterval(i); }, [mine]);
@@ -218,10 +219,10 @@ function TimeProp({ t, me }) {
     <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
       <span className={'timer ' + (mine ? 'run' : '')}>
         {mine ? fmtClock(tick - mine.start) : fmtDur(total)}
-        <button onClick={() => act(() => (mine ? api.stopTimer(t.id) : api.startTimer(t.id)), mine ? 'Cronômetro parado' : 'Cronômetro iniciado', { undoable: false })}
-          aria-label={mine ? 'Parar' : 'Iniciar'} title={mine ? 'Parar cronômetro' : 'Iniciar cronômetro'}><I n={mine ? 'stop' : 'play'} /></button>
+        {!ro && <button onClick={() => act(() => (mine ? api.stopTimer(t.id) : api.startTimer(t.id)), mine ? 'Cronômetro parado' : 'Cronômetro iniciado', { undoable: false })}
+          aria-label={mine ? 'Parar' : 'Iniciar'} title={mine ? 'Parar cronômetro' : 'Iniciar cronômetro'}><I n={mine ? 'stop' : 'play'} /></button>}
       </span>
-      <PopBtn className="btn xs ghost" width={280} render={c => <TimeLog t={t} close={c} />}>
+      <PopBtn write className="btn xs ghost" width={280} render={c => <TimeLog t={t} close={c} />}>
         {t.time.length ? `${t.time.length} registro${t.time.length > 1 ? 's' : ''}` : '+ manual'}
       </PopBtn>
     </span>

@@ -1,6 +1,7 @@
 // Camada de dados (SQLite ou Postgres, mesma lógica) — v2, estilo ClickUp:
 // espaços → pastas → listas (status próprios), tarefas completas, pessoas, notificações, páginas.
 // Toda mudança passa por mutate(): snapshot (desfazer) → transação → evento no feed. rev = id do último evento.
+import { randomBytes } from 'node:crypto';
 import { sendMail, notificationMail } from './mail.js';
 import { devcentralApi } from './devcentral.js';
 import {
@@ -16,6 +17,7 @@ export const RESTRICTED = ['guest', 'viewer']; // só veem os espaços liberados
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_REPORT_VERSIONS = 40;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
+const SEQ_BUMP = "INSERT INTO cfg (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(cfg.value AS INTEGER) + 1 AS TEXT) RETURNING value";
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
 const TAG_COLORS = ['#1d7bff', '#19b46a', '#e0a020', '#7a3cf0', '#d92d4a', '#0aa5a5', '#c2338a', '#5d6370'];
@@ -470,9 +472,12 @@ export class Store {
     for (const a of S.ac || []) await t.run('INSERT INTO ac (id, list_id, t, links, ok, at) VALUES (?, ?, ?, ?, ?, ?)', [a.id, n(a.list_id), a.t, JSON.stringify(a.links || []), a.ok ? 1 : 0, n(a.at)]);
     for (const p of S.pd || []) await t.run('INSERT INTO pd (id, list_id, q, c, links, dec, done) VALUES (?, ?, ?, ?, ?, ?, ?)', [p.id, n(p.list_id), p.q, p.c || '', JSON.stringify(p.links || []), p.dec || '', p.done ? 1 : 0]);
     await t.run(UPSERT_CFG, ['settings', JSON.stringify(S.cfg)]);
+    // Acesso a espaços que não existem mais não pode valer para um espaço futuro.
+    await t.run('DELETE FROM space_members WHERE space_id NOT IN (SELECT id FROM spaces)');
     if (this.db.dialect === 'pg') {
+      // Nunca volta a sequência para trás: ids de itens excluídos não são reaproveitados (como no AUTOINCREMENT do SQLite).
       for (const tb of ['spaces', 'folders', 'lists', 'stages', 'tags', 'fields', 'views']) {
-        await t.run(`SELECT setval(pg_get_serial_sequence('${tb}', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM ${tb}), 0), 1))`);
+        await t.run(`SELECT setval(pg_get_serial_sequence('${tb}', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM ${tb}), 0), COALESCE(pg_sequence_last_value(pg_get_serial_sequence('${tb}', 'id')::regclass), 0), 1))`);
       }
     }
   }
@@ -555,6 +560,10 @@ export class Store {
       await q.run('DELETE FROM tags WHERE space_id = ?', [id]);
       await q.run('DELETE FROM pages WHERE space_id = ?', [id]);
       await q.run('UPDATE reports SET space_id = NULL WHERE space_id = ?', [id]); // relatórios ficam como gerais
+      // Acesso de convidados e vínculo com o DevCentral saem junto: um espaço novo com o mesmo id não herda nada.
+      await q.run('DELETE FROM space_members WHERE space_id = ?', [id]);
+      const dl = await q.get("SELECT value FROM cfg WHERE key = 'devcentral_links'");
+      if (dl) { const links = JSON.parse(dl.value); if (links[id] !== undefined) { delete links[id]; await q.run(UPSERT_CFG, ['devcentral_links', JSON.stringify(links)]); } }
       await q.run('DELETE FROM spaces WHERE id = ?', [id]);
     }, { kind: 'delete' });
   }
@@ -712,12 +721,13 @@ export class Store {
   }
 
   // ======================= tarefas =======================
+  /** Próximo número de uma sequência em cfg, incrementado e travado na mesma instrução (seguro com várias instâncias). */
+  async bumpSeq(q, key) {
+    return +(await q.get(SEQ_BUMP, [key])).value;
+  }
   async nextTaskId(q) {
-    const r = await q.get("SELECT value FROM cfg WHERE key = 'task_seq'");
-    let seq = r ? +r.value : 0;
     let id;
-    do { seq++; id = 'T' + seq; } while (await q.get('SELECT id FROM tasks WHERE id = ?', [id]));
-    await q.run(UPSERT_CFG, ['task_seq', String(seq)]);
+    do { id = 'T' + await this.bumpSeq(q, 'task_seq'); } while (await q.get('SELECT id FROM tasks WHERE id = ?', [id]));
     return id;
   }
 
@@ -840,7 +850,15 @@ export class Store {
     if (body.parent_id !== undefined) {
       const pid = body.parent_id ? String(body.parent_id) : null;
       if (pid === id) throw bad('Uma tarefa não pode ser subtarefa dela mesma.');
-      if (pid) await this.task(pid);
+      if (pid) {
+        await this.task(pid);
+        // Sem ciclos: subindo pelos pais a partir do novo pai, não pode chegar nesta tarefa.
+        const seen = new Set();
+        for (let cur = pid; cur && !seen.has(cur); cur = (await this.db.get('SELECT parent_id FROM tasks WHERE id = ?', [cur]))?.parent_id) {
+          if (cur === id) throw bad('Isso criaria um ciclo de subtarefas.');
+          seen.add(cur);
+        }
+      }
       set('parent_id', pid, pid ? `Agora é subtarefa de ${pid}` : 'Deixou de ser subtarefa');
     }
     if (!changes.length) return;
@@ -853,8 +871,8 @@ export class Store {
   async deleteTask(id, author) {
     const t = await this.task(id);
     await this.mutate(`${id} excluída: ${t.t}`, author, async q => {
-      const ids = [id];
-      for (let i = 0; i < ids.length; i++) for (const c of await q.all('SELECT id FROM tasks WHERE parent_id = ?', [ids[i]])) ids.push(c.id);
+      const ids = [id], seen = new Set(ids);
+      for (let i = 0; i < ids.length; i++) for (const c of await q.all('SELECT id FROM tasks WHERE parent_id = ?', [ids[i]])) if (!seen.has(c.id)) { seen.add(c.id); ids.push(c.id); }
       for (const x of ids) {
         await q.run('DELETE FROM attachments WHERE task_id = ?', [x]);
         await q.run('DELETE FROM task_deps WHERE depends_on = ?', [x]);
@@ -1072,6 +1090,12 @@ export class Store {
     const label = body.done !== undefined && done !== p.done ? `Ponto em aberto ${id} ${done ? 'resolvido' : 'reaberto'}` : `Ponto em aberto ${id}: decisão registrada`;
     await this.mutate(label, author, q => q.run('UPDATE pd SET dec = ?, done = ? WHERE id = ?', [dec, done, id]), { kind: 'pendencia' });
   }
+  /** Segredo das sessões quando não há SESSION_SECRET: aleatório, criado uma vez e igual em todas as instâncias. */
+  async sessionSecret() {
+    await this.db.run("INSERT INTO cfg (key, value) VALUES ('session_secret', ?) ON CONFLICT (key) DO NOTHING", [randomBytes(32).toString('hex')]);
+    return (await this.db.get("SELECT value FROM cfg WHERE key = 'session_secret'")).value;
+  }
+
   // ======================= Torre de Controle =======================
   async towerAlerts(q = this.db) {
     const r = await q.get("SELECT value FROM cfg WHERE key = 'tower_alerts'");
@@ -1080,7 +1104,7 @@ export class Store {
   /** Muda o tratamento de um alerta. Chave: "<espaço>|<origem>|<referência>". status: open | ack (em tratamento) | closed. */
   async setTowerAlert(key, body, author, actor) {
     key = str(key, 140);
-    const m = /^(d+)|[a-z-]{2,20}|[w.:-]{1,100}$/.exec(key);
+    const m = /^(\d+)\|[a-z-]{2,20}\|[\w.:-]{1,100}$/.exec(key);
     if (!m) throw bad('Alerta inválido.');
     await this.assertSpace(actor, +m[1]);
     const st = body?.status;
@@ -1089,7 +1113,7 @@ export class Store {
     const lab = { open: 'reaberto', ack: 'em tratamento', closed: 'encerrado' }[st];
     await this.mutate(`Alerta ${lab}: ${title || key}`, author, async q => {
       const all = await this.towerAlerts(q), at = Date.now();
-      const cur = all[key] || { hist: [] };
+      const cur = Object.hasOwn(all, key) ? all[key] : { hist: [] };
       cur.hist = [...(cur.hist || []), { at, by: author || null, st, note }].slice(-20);
       Object.assign(cur, { st, note, by: author || null, at, title: title || cur.title || '' });
       all[key] = cur;
@@ -1175,10 +1199,7 @@ export class Store {
     return sid;
   }
   async nextReportCode(q) {
-    const r = await q.get("SELECT value FROM cfg WHERE key = 'report_seq'");
-    const seq = (r ? +r.value : 0) + 1;
-    await q.run(UPSERT_CFG, ['report_seq', String(seq)]);
-    return 'REL-' + String(seq).padStart(4, '0');
+    return 'REL-' + String(await this.bumpSeq(q, 'report_seq')).padStart(4, '0');
   }
   async createReport(body, author) {
     const title = str(body.title, 160) || 'Relatório sem título';
@@ -1209,11 +1230,13 @@ export class Store {
     const version = +r.version + 1;
     const what = status !== r.status ? ` → ${REPORT_STATUS.find(s => s.k === status).n}` : '';
     await this.mutate(`Relatório ${r.code} salvo (v${version})${what}: ${title}`, author, async q => {
+      // Só grava se ninguém salvou depois da leitura (dois "Salvar" ao mesmo tempo: o segundo recebe 409).
+      const upd = await q.get('UPDATE reports SET title = ?, space_id = ?, status = ?, doc = ?, version = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? RETURNING id',
+        [title, space, status, doc, version, Date.now(), n(author), r.id, r.version]);
+      if (!upd) throw new HttpError(409, 'Outra pessoa salvou este relatório enquanto você editava. Recarregue para ver a versão atual.');
       await q.run('INSERT INTO report_versions (report_id, version, at, author, title, status, doc) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [r.id, r.version, r.updated_at, n(r.updated_by), r.title, r.status, r.doc]);
       await q.run('DELETE FROM report_versions WHERE report_id = ? AND version <= ?', [r.id, version - 1 - MAX_REPORT_VERSIONS]);
-      await q.run('UPDATE reports SET title = ?, space_id = ?, status = ?, doc = ?, version = ?, updated_at = ?, updated_by = ? WHERE id = ?',
-        [title, space, status, doc, version, Date.now(), n(author), r.id]);
     }, { kind: 'report', snapshot: false });
     return { version };
   }

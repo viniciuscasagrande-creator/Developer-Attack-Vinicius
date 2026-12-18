@@ -55,7 +55,7 @@ O mesmo caminho serve para o painel HTML publicado no claude.ai: **Copiar JSON**
 |---|---|---|
 | `APP_PASSWORD` | sim, na Vercel | Senha da equipe. Trocar a senha desconecta todo mundo. |
 | `DATABASE_URL` | sim, na Vercel | Conexão Postgres. A integração Neon preenche. `POSTGRES_URL` também é aceita. |
-| `SESSION_SECRET` | não | Segredo das sessões. Se ficar vazio, é derivado da senha. |
+| `SESSION_SECRET` | não | Segredo das sessões. Se ficar vazio, o sistema cria um aleatório e guarda no banco (nunca derivado da senha). |
 | `PG_POOL_MAX` | não | Conexões por instância (padrão 3). |
 
 ## Se algo der errado

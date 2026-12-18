@@ -45,7 +45,7 @@ export default function Home({ open, newTask }) {
           <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
             <div className="card-h" style={{ padding: '14px 18px 0' }}>
               <div className="seg"><button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Atribuídas a mim</button><button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>Toda a equipe</button></div>
-              <span className="r"><button className="btn sm" onClick={() => newTask()}><I n="plus" size={14} />Tarefa</button></span>
+              {!['guest', 'viewer'].includes(S.me?.role) && <span className="r"><button className="btn sm" onClick={() => newTask()}><I n="plus" size={14} />Tarefa</button></span>}
             </div>
             <div style={{ padding: '6px 10px 14px' }}>
               {!pool.length && <Empty icon="checkc" title="Nada pendente">{tab === 'mine' ? 'Nenhuma tarefa aberta atribuída a você.' : 'Tudo concluído.'}</Empty>}

@@ -5,7 +5,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { openDb, pgAdapter, readSeed } from '../src/db.js';
 import { Store } from '../src/store.js';
 import { createApp } from '../src/app.js';
-import { biz, sla, prio, H, slaLevel, projectHealth, isBlockedStatus } from '../../shared/domain.js';
+import { biz, sla, prio, H, slaLevel, projectHealth, isBlockedStatus, atWall, applyStatus, DEFAULT_STATUSES } from '../../shared/domain.js';
+import { cleanDoc, toMarkdown } from '../../shared/reportdoc.js';
 
 const ENGINES = {
   sqlite: () => openDb({ url: '', file: ':memory:' }),
@@ -44,8 +45,8 @@ test('prioridade ITIL pela matriz impacto × urgência', () => {
 
 test('horas úteis ignoram noite e fim de semana', () => {
   const cfg = { h0: 9, h1: 18 };
-  assert.equal(biz(new Date(2026, 11, 11, 17), new Date(2026, 11, 14, 10), cfg), 2 * H);
-  assert.equal(biz(new Date(2026, 11, 12, 0), new Date(2026, 11, 13, 0), cfg), 0);
+  assert.equal(biz(atWall(2026, 11, 11, 17), atWall(2026, 11, 14, 10), cfg), 2 * H);
+  assert.equal(biz(atWall(2026, 11, 12, 0), atWall(2026, 11, 13, 0), cfg), 0);
 });
 
 for (const [name, open] of Object.entries(ENGINES)) {
@@ -768,7 +769,7 @@ describe('Torre de Controle (motor e tratamento de alertas)', () => {
       assert.match(executiveSummary(T), /Metodologia: gestão por SLA \(ITIL\)/);
       // prazo de tratamento em horas úteis: sexta 17h + 2 h úteis = segunda 10h
       const cfg = { h0: 9, h1: 18 };
-      assert.equal(new Date(addBiz(new Date(2026, 11, 11, 17).getTime(), 2, cfg)).toString(), new Date(2026, 11, 14, 10).toString());
+      assert.equal(addBiz(atWall(2026, 11, 11, 17), 2, cfg), atWall(2026, 11, 14, 10));
       const key = T.alerts[0].key;
       assert.equal((await fetch(`${base}/tower/alerts/${encodeURIComponent('x|y')}`, json('PUT', { status: 'ack' }, vini))).status, 400);
       assert.equal((await fetch(`${base}/tower/alerts/${encodeURIComponent(key)}`, json('PUT', { status: 'zzz' }, vini))).status, 400);
@@ -788,6 +789,69 @@ describe('Torre de Controle (motor e tratamento de alertas)', () => {
       assert.equal((await fetch(`${base}/cfg`, json('PUT', { wip: 0 }, vini))).status, 400);
       assert.equal((await fetch(`${base}/cfg`, json('PUT', { wip: 3 }, vini))).status, 200);
       assert.equal((await s.cfg()).wip, 3);
+    } finally { server.close(); }
+  });
+});
+
+describe('varredura 18/12 (regressões)', () => {
+  const cfg = { h0: 9, h1: 18, sla: { P1: { r: 1, s: 8 }, P2: { r: 4, s: 16 }, P3: { r: 8, s: 24 }, P4: { r: 16, s: 40 } } };
+
+  test('horas úteis no horário de Brasília, com o processo em qualquer fuso (Vercel = UTC)', () => {
+    const a = atWall(2026, 11, 16, 15), b = atWall(2026, 11, 16, 17); // qua 15h–17h em Brasília
+    const tz = process.env.TZ;
+    try {
+      process.env.TZ = 'UTC'; const utc = biz(a, b, cfg);
+      process.env.TZ = 'Asia/Tokyo'; const tokyo = biz(a, b, cfg);
+      assert.deepEqual([utc, tokyo], [2 * H, 2 * H]);
+    } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+  });
+
+  test('SLA violado continua violado ao pausar; reabrir não cobra o tempo concluído', () => {
+    const t = { imp: 1, urg: 1, openedAt: atWall(2026, 11, 14, 9), pauseStart: atWall(2026, 11, 15, 17), pausedMs: 0 };
+    assert.equal(sla(t, cfg, atWall(2026, 11, 16, 10)).st, 'breach');
+    const r = { imp: 2, urg: 2, status: 'doing', openedAt: atWall(2026, 11, 14, 9), pausedMs: 0 };
+    applyStatus(r, 'done', cfg, atWall(2026, 11, 14, 11), { settings: { statuses: DEFAULT_STATUSES } });
+    applyStatus(r, 'doing', cfg, atWall(2026, 11, 16, 11), { settings: { statuses: DEFAULT_STATUSES } });
+    assert.equal(sla(r, cfg, atWall(2026, 11, 16, 11)).el, 2 * H);
+  });
+
+  test('relatório: números com 3 casas não viram milhar; nulos não derrubam; Markdown traz a metodologia', () => {
+    const d = cleanDoc({ meta: null, sections: [null, { type: 'chart', bars: [{ label: 'Disp.', value: 99.999 }, { label: 'x', value: '1.234' }] }] });
+    assert.deepEqual(d.sections[1].bars.map(b => b.value), [99.999, 1234]);
+    assert.equal(cleanDoc({ meta: { from: '2026-02-31' } }).meta.from, '');
+    const md = toMarkdown({ title: 'R', code: 'REL-0001', status: 'draft', version: 1, doc: cleanDoc({}) }, cfg);
+    assert.match(md, /## Metodologia: gestão por SLA \(ITIL\)/);
+  });
+
+  for (const [name, mk] of Object.entries(ENGINES)) test(`servidor: chave de alerta, ciclo de subtarefas, espaço excluído, sessão · ${name}`, async () => {
+    const s = await Store.open(await mk());
+    const env = { VERCEL: '1', APP_PASSWORD: 'segredo-da-equipe' };
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const team = { cookie: (await fetch(`${base}/login`, json('POST', { password: 'segredo-da-equipe' }))).headers.get('set-cookie').split(';')[0] };
+      const adm = { ...team, 'x-user': encodeURIComponent('Vinícius') };
+      // chave __proto__ (ou sem espaço) é recusada e nada vaza para Object.prototype
+      for (const k of ['__proto__', 'qualquer-coisa', 'ab|cd|ef']) assert.equal((await fetch(`${base}/tower/alerts/${encodeURIComponent(k)}`, json('PUT', { status: 'open', title: 'X' }, adm))).status, 400);
+      assert.equal(({}).title, undefined);
+      // ciclo de subtarefas é recusado (e excluir não trava)
+      const a = (await (await fetch(`${base}/tasks`, json('POST', { list_id: 1, t: 'A' }, adm))).json()).id;
+      const b = (await (await fetch(`${base}/tasks`, json('POST', { list_id: 1, t: 'B', parent_id: a }, adm))).json()).id;
+      assert.equal((await fetch(`${base}/tasks/${a}`, json('PATCH', { parent_id: b }, adm))).status, 400);
+      assert.equal((await fetch(`${base}/tasks/${a}`, { method: 'DELETE', headers: adm })).status, 200);
+      // id inválido é 400/404, não 500
+      assert.ok([400, 404].includes((await fetch(`${base}/pages/abc`, { headers: adm })).status));
+      // espaço excluído leva junto o acesso dos convidados
+      const sp = (await (await fetch(`${base}/spaces`, json('POST', { name: 'Temp' }, adm))).json()).id;
+      await fetch(`${base}/users`, json('POST', { name: 'Conv', role: 'guest', spaces: [sp] }, adm));
+      assert.equal((await fetch(`${base}/spaces/${sp}`, { method: 'DELETE', headers: adm })).status, 200);
+      assert.equal((await s.db.get('SELECT COUNT(*) AS c FROM space_members WHERE space_id = ?', [sp])).c, 0);
+      // sem SESSION_SECRET o segredo não sai da senha: cookie "derivado" não entra
+      const { createHash, createHmac } = await import('node:crypto');
+      const old = createHash('sha256').update('dav-session:segredo-da-equipe').digest('hex');
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const forged = `dav_s=u1.${exp}.${createHmac('sha256', old).update(`u1.${exp}`).digest('base64url')}`;
+      assert.equal((await fetch(`${base}/me`, { headers: { cookie: forged } })).status, 401);
     } finally { server.close(); }
   });
 });

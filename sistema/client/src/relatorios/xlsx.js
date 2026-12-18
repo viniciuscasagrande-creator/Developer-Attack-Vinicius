@@ -17,11 +17,12 @@ export async function projectXlsx(R) {
   wb.title = R.title; wb.subject = 'Relatório de projeto - gestão por SLA (ITIL)'; wb.keywords = R.doc.meta.tags.join(', ');
   wb.created = new Date(R.generatedAt);
   const logo = wb.addImage({ base64: await logoDataUrl(), extension: 'png' });
-  const names = new Set(['Relatório', 'Conteúdo', 'Itens ITIL', 'Indicadores', 'Gráficos', 'Checklist', 'SLA e ITIL']);
+  // O Excel compara nomes de planilha sem diferenciar maiúsculas, recusa apóstrofo nas pontas e reserva "History".
+  const names = new Set(['Relatório', 'Conteúdo', 'Itens ITIL', 'Indicadores', 'Gráficos', 'Checklist', 'SLA e ITIL', 'History'].map(n => n.toLowerCase()));
   const sheetName = base => {
-    let s = String(base || 'Tabela').replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 28) || 'Tabela', k = 2, name = s;
-    while (names.has(name)) name = `${s.slice(0, 25)} ${k++}`;
-    names.add(name); return name;
+    let s = String(base || 'Tabela').replace(/[\\/?*[\]:]/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 28) || 'Tabela', k = 2, name = s;
+    while (names.has(name.toLowerCase())) name = `${s.slice(0, 25)} ${k++}`;
+    names.add(name.toLowerCase()); return name;
   };
 
   cover(wb, R, logo);
