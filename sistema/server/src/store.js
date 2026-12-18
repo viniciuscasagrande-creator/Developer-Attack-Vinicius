@@ -17,6 +17,8 @@ export const RESTRICTED = ['guest', 'viewer']; // só veem os espaços liberados
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_REPORT_VERSIONS = 40;
 const UPSERT_CFG = 'INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
+// Sinal interno para desfazer uma transação quando outra instância já fez o trabalho.
+const ALREADY = Symbol('already');
 const SEQ_BUMP = "INSERT INTO cfg (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(cfg.value AS INTEGER) + 1 AS TEXT) RETURNING value";
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
@@ -187,11 +189,18 @@ export class Store {
     ];
     let lid;
     await this.mutate('Espaço DevCentral · Operações criado', author, async q => {
+      // Trava (linha em cfg) para dois alertas simultâneos não criarem dois espaços; depois confere de novo.
+      await q.run(UPSERT_CFG, ['devcentral_lock', String(Date.now())]);
+      const again = await q.get("SELECT value FROM cfg WHERE key = 'devcentral'");
+      if (again) {
+        const c = JSON.parse(again.value);
+        if (await q.get('SELECT id FROM lists WHERE id = ?', [c.list_id])) { lid = c.list_id; throw ALREADY; }
+      }
       const sid = (await q.get("INSERT INTO spaces (name, color, pos) VALUES ('DevCentral · Operações', '#19b46a', (SELECT COALESCE(MAX(pos), 0) + 1 FROM spaces)) RETURNING id")).id;
       lid = (await q.get(`INSERT INTO lists (space_id, folder_id, name, pos, statuses, kind, settings) VALUES (?, NULL, 'Alertas', 0, ?, 'simple', ?) RETURNING id`,
         [sid, JSON.stringify(statuses), JSON.stringify({ sla: true })])).id;
       await q.run('INSERT INTO cfg (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', ['devcentral', JSON.stringify({ space_id: sid, list_id: lid })]);
-    }, { kind: 'workspace', snapshot: false });
+    }, { kind: 'workspace', snapshot: false }).catch(e => { if (e !== ALREADY) throw e; });
     return lid;
   }
 
@@ -219,10 +228,14 @@ export class Store {
       const d = [`**Projeto:** ${proj || '—'}`, `**Gravidade:** ${sev}`, evidence && `**Evidência:** ${evidence}`, url && `[Abrir no DevCentral](${url})`,
         `_Criada automaticamente pelo DevCentral (alerta ${id})._`].filter(Boolean).join('\n\n');
       const tid = await this.createTask({ t: `${proj ? `[${proj}] ` : ''}${title}`, d, list_id: listId, priority: a.severity === 'critical' ? 'P1' : 'P2', tipo: 'Incidente', assignees: admins }, author);
+      // Reenvio simultâneo do mesmo alerta: só um vínculo entra; o outro desfaz a tarefa criada e devolve a vencedora.
+      let winner = null;
       await this.mutate(`${tid}: alerta do DevCentral`, author, async q => {
-        await q.run('INSERT INTO external_links (source, external_id, task_id, created_at) VALUES (?, ?, ?, ?)', ['devcentral', id, tid, Date.now()]);
+        const ins = await q.get('INSERT INTO external_links (source, external_id, task_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (source, external_id) DO NOTHING RETURNING task_id', ['devcentral', id, tid, Date.now()]);
+        if (!ins) { winner = (await q.get('SELECT task_id FROM external_links WHERE source = ? AND external_id = ?', ['devcentral', id])).task_id; throw ALREADY; }
         await this.notify(q, tid, 'assign', `🚨 DevCentral${proj ? ` · ${proj}` : ''}: ${title}`, author);
-      }, { kind: 'edit', taskId: tid, snapshot: false });
+      }, { kind: 'edit', taskId: tid, snapshot: false }).catch(e => { if (e !== ALREADY) throw e; });
+      if (winner) { await this.deleteTask(tid, author); return { task: winner, action: 'unchanged' }; }
       return { task: tid, action: 'created' };
     }
 
@@ -430,7 +443,9 @@ export class Store {
   /** Substitui todo o conteúdo do espaço de trabalho (desfazer, importar, restaurar). Não mexe em pessoas nem anexos. */
   async replaceState(t, S) {
     S = upgradeState(S);
-    if (!S || !Array.isArray(S.tasks) || !Array.isArray(S.lists) || !S.cfg?.sla) throw bad('Formato de backup não reconhecido.');
+    if (!S || !Array.isArray(S.tasks) || !Array.isArray(S.lists) || !Array.isArray(S.spaces) || !S.spaces.length || !S.cfg?.sla) throw bad('Formato de backup não reconhecido.');
+    const noId = [['espaço', S.spaces], ['lista', S.lists], ['tarefa', S.tasks]].find(([, a]) => a.some(x => !x || x.id == null || x.id === ''));
+    if (noId) throw bad(`Backup inválido: há ${noId[0]} sem identificador.`);
     for (const tb of ['logs', 'subtasks', 'task_assignees', 'task_tags', 'field_values', 'task_deps', 'time_entries', 'tasks',
       'stages', 'lists', 'folders', 'spaces', 'tags', 'fields', 'views', 'ac', 'pd']) await t.run(`DELETE FROM ${tb}`);
     const users = new Set((await t.all('SELECT id FROM users')).map(u => u.id));
@@ -1155,7 +1170,11 @@ export class Store {
     }, { kind: 'undo', snapshot: false });
     return snap.label;
   }
-  async importState(S, author) { await this.mutate('Backup importado', author, q => this.replaceState(q, S), { kind: 'import' }); }
+  async importState(S, author) {
+    // Backup malformado vira 400 com o motivo (nada é gravado: a transação volta atrás).
+    try { await this.mutate('Backup importado', author, q => this.replaceState(q, S), { kind: 'import' }); }
+    catch (e) { if (e instanceof HttpError) throw e; throw bad('Backup inválido: ' + String(e.message || e).slice(0, 200)); }
+  }
   async reset(author) {
     const { readSeed } = await import('./db.js');
     await this.mutate('Restaurado o conteúdo original da ata', author, q => this.replaceState(q, readSeed().state), { kind: 'import' });

@@ -143,7 +143,7 @@ export default function App() {
     { icon: 'doc', label: 'Nova página (Doc)', run: () => act(() => api.createPage({ space_id: sp.id, title: 'Página sem título' }), 'Página criada', { undoable: false }).then(r => r?.id && go('p/' + r.id + '/editar')) },
     'hr',
     { icon: 'edit', label: 'Renomear e cor', run: () => setModal({ kind: 'space', sp }) },
-    isAdmin && { icon: 'trash', label: 'Excluir espaço', danger: true, run: () => confirm({ title: `Excluir o espaço “${sp.name}”?`, body: 'Pastas, listas, tarefas e páginas do espaço serão apagadas.', danger: 'Excluir espaço', run: () => act(() => api.deleteSpace(sp.id), 'Espaço excluído').then(() => go('home')) }) },
+    isAdmin && { icon: 'trash', label: 'Excluir espaço', danger: true, run: () => confirm({ title: `Excluir o espaço “${sp.name}”?`, body: 'Pastas, listas, tarefas e páginas do espaço serão apagadas.', danger: 'Excluir espaço', run: () => act(() => api.deleteSpace(sp.id), 'Espaço excluído').then(r => r !== undefined && go('home')) }) },
   ];
   const folderMenu = (sp, f) => [
     { icon: 'list', label: 'Nova lista na pasta', run: () => createList(sp, f) },
@@ -153,7 +153,7 @@ export default function App() {
   const listMenu = l => [
     { icon: 'gear', label: 'Configurar lista', run: () => setModal({ kind: 'list', lid: l.id }) },
     { icon: 'edit', label: 'Renomear', run: () => prompt({ title: 'Renomear lista', label: 'Nome', value: l.name, ok: 'Salvar', run: name => act(() => api.updateList(l.id, { name }), 'Lista renomeada') }) },
-    isAdmin && { icon: 'trash', label: 'Excluir lista', danger: true, run: () => confirm({ title: `Excluir a lista “${l.name}”?`, body: 'Todas as tarefas da lista serão apagadas.', danger: 'Excluir lista', run: () => act(() => api.deleteList(l.id), 'Lista excluída').then(() => go('home')) }) },
+    isAdmin && { icon: 'trash', label: 'Excluir lista', danger: true, run: () => confirm({ title: `Excluir a lista “${l.name}”?`, body: 'Todas as tarefas da lista serão apagadas.', danger: 'Excluir lista', run: () => act(() => api.deleteList(l.id), 'Lista excluída').then(r => r !== undefined && go('home')) }) },
   ];
 
   const listNode = (l, depth) => {

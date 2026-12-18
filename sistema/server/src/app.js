@@ -83,6 +83,8 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
       const store = await getStore();
       req.actor = await actor(req, store);
       if (!req.actor) return res.status(401).json({ error: 'login' });
+      // Com a senha da equipe, um nome que não está cadastrado só lê: para gravar é preciso ser uma pessoa da lista.
+      if (need && auth.required && !req.actor.id) throw new HttpError(403, 'Escolha quem você é (Trocar de pessoa) para fazer alterações.');
       if (need && RANK[req.actor.role] < RANK[need]) {
         throw new HttpError(403, req.actor.role === 'viewer' ? 'Seu acesso é somente para visualização.' : need === 'admin' ? 'Só administradores podem fazer isso.' : 'Convidados só podem ver e comentar.');
       }

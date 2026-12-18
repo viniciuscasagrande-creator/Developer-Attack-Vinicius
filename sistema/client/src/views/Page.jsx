@@ -42,7 +42,7 @@ export default function PageView({ p, arg, confirm, guest }) {
           {!guest && !edit && <button className="btn sm" onClick={() => setEdit(true)}><I n="edit" size={14} />Editar</button>}
           {edit && <><button className="btn sm" onClick={() => { setEdit(false); setBody(doc.body); }}>Cancelar</button><button className="btn sm pri" onClick={save}>Salvar</button></>}
           <button className="btn sm ghost" onClick={() => doc && navigator.clipboard.writeText(doc.body).then(() => notify('Conteúdo copiado'))}><I n="copy" size={14} />Copiar</button>
-          {!guest && <button className="btn sm ghost danger" onClick={() => confirm({ title: `Excluir “${p.title}”?`, body: 'A página será apagada.', danger: 'Excluir', run: () => act(() => api.deletePage(p.id), 'Página excluída', { undoable: false }).then(() => go('s/' + p.space_id)) })}><I n="trash" size={14} /></button>}
+          {!guest && <button className="btn sm ghost danger" onClick={() => confirm({ title: `Excluir “${p.title}”?`, body: 'A página será apagada.', danger: 'Excluir', run: () => act(() => api.deletePage(p.id), 'Página excluída', { undoable: false }).then(r => r !== undefined && go('s/' + p.space_id)) })}><I n="trash" size={14} /></button>}
         </div>
         {doc == null ? <p className="muted">Carregando…</p>
           : edit ? <textarea className="doc-edit" value={body} onChange={e => setBody(e.target.value)} autoFocus placeholder="Escreva em Markdown: # Título, **negrito**, - listas, | tabelas |" />

@@ -4,7 +4,7 @@ import { prio, sla } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
-import { AssigneeBtn, TagsBtn, StatusBtn, PrioBtn, SlaChip, DueBtn } from '../ui.jsx';
+import { AssigneeBtn, TagsBtn, StatusBtn, PrioBtn, SlaChip, DueBtn, DateField } from '../ui.jsx';
 import { fieldsOf, statusesOf, timeSpent, fmtDur, dueT, statusOfTask } from '../model.js';
 
 export default function TableView({ l, tasks, open, guest }) {
@@ -46,7 +46,7 @@ export default function TableView({ l, tasks, open, guest }) {
                 <td><StatusBtn t={t} /></td>
                 <td><AssigneeBtn t={t} /></td>
                 <td><PrioBtn t={t} /></td>
-                <td><input type="date" value={t.start} disabled={guest} onChange={e => upd(t, { start: e.target.value })} aria-label="Início" style={t.start ? {} : { color: 'var(--faint)' }} /></td>
+                <td><DateField value={t.start} disabled={guest} onSave={v => upd(t, { start: v })} aria-label="Início" style={t.start ? {} : { color: 'var(--faint)' }} /></td>
                 <td><DueBtn t={t} /></td>
                 <td><TagsBtn t={t} /></td>
                 <td className="num">{t.time.length ? fmtDur(timeSpent(t, now)) : <span className="faint">—</span>}</td>

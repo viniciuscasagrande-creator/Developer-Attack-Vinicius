@@ -3,7 +3,7 @@
 // - Markdown: texto legível; ao importar, a tabela "Campo | Valor" do topo volta para os dados do relatório.
 // - Word, PDF, Excel, CSV e texto: lidos no navegador (mesmo leitor do importador de tarefas) e viram seções.
 //   Tabelas com as colunas do próprio sistema voltam como Itens ITIL, Gráfico, Indicadores ou Checklist.
-import { FORMAT, FORMAT_VERSION, toMarkdown, cleanDoc, blankSection, CONFIDENTIALITY, ITEM_STATUS } from '@shared/reportdoc.js';
+import { FORMAT, FORMAT_VERSION, toMarkdown, cleanDoc, blankSection, CONFIDENTIALITY, ITEM_STATUS, LIMITS } from '@shared/reportdoc.js';
 import { TIPOS, PRIO_IMPURG, LV, LVU, suggestItil } from '@shared/domain.js';
 
 export const ACCEPT = '.json,.docx,.pdf,.xlsx,.csv,.txt,.md,.markdown';
@@ -91,6 +91,17 @@ const isMetaTable = rows => rows.length >= 3 && rows.every(r => r.length === 2) 
 // Seções que o sistema acrescenta sozinho na exportação (não voltam como conteúdo).
 const AUTO = [/^metodologia: gestão por sla/i, /^itens itil do relatório/i, /^classificação itil e metas de sla$/i];
 const SKIP_SHEETS = ['Relatório', 'Conteúdo', 'SLA e ITIL'];
+/** Avisa o que o cleanDoc vai cortar pelos limites (em vez de sumir sem aviso). */
+const limitWarnings = sections => {
+  const w = [];
+  if (sections.length > LIMITS.sections) w.push(`Mais de ${LIMITS.sections} seções: as excedentes ficaram de fora.`);
+  for (const s of sections) {
+    if ((s.items?.length || 0) > LIMITS.items) w.push(`"${s.title || 'Itens'}": ${s.items.length} itens, ficaram os primeiros ${LIMITS.items}.`);
+    if ((s.checks?.length || 0) > LIMITS.items) w.push(`"${s.title || 'Checklist'}": ${s.checks.length} itens, ficaram os primeiros ${LIMITS.items}.`);
+    if ((s.rows?.length || 0) > LIMITS.rows) w.push(`Tabela "${s.title || 'sem nome'}" cortada em ${LIMITS.rows} linhas.`);
+  }
+  return w;
+};
 const stripNum = t => String(t || '').replace(/^\d{1,2}\.\s+/, '').slice(0, 200);
 
 /**
@@ -181,7 +192,7 @@ export async function readReportFile(file) {
   for (const s of clean) if (s.type === 'image' && ++imgs > 20) { s.data = ''; warnings.push('Mais de 20 imagens: as excedentes ficaram de fora.'); }
   if (ours) warnings.push('Arquivo exportado pelo sistema: dados do cabeçalho, itens ITIL, indicadores e gráficos foram reconhecidos. Para uma cópia exata (com tudo), use o pacote .dav-relatorio.json.');
   const doc = cleanDoc({ meta, sections: clean.length ? clean : [blankSection('text')] });
-  return { kind: 'document', title: xTitle || src.title, doc, warnings: [...new Set(warnings)], origin: name };
+  return { kind: 'document', title: xTitle || src.title, doc, warnings: [...new Set([...warnings, ...limitWarnings(clean)])], origin: name };
 }
 
 // ---------------- Markdown / texto ----------------
@@ -234,7 +245,7 @@ export function readMarkdown(txt, name = 'texto.md') {
     } else sections.push({ ...blankSection('text'), title: c.title, text: body });
   }
   meta.subtitle = subtitle;
-  return { kind: 'document', title: title || name.replace(/\.[^.]+$/, ''), doc: cleanDoc({ meta, sections: sections.length ? sections : [blankSection('text')] }), warnings: [], origin: name };
+  return { kind: 'document', title: title || name.replace(/\.[^.]+$/, ''), doc: cleanDoc({ meta, sections: sections.length ? sections : [blankSection('text')] }), warnings: limitWarnings(sections), origin: name };
 }
 
 // ---------------- Texto colado ----------------
@@ -371,5 +382,5 @@ export function readPastedText(src, { items = true } = {}) {
   if (n) warnings.push(`${n} tópicos viraram itens ITIL: tipo, prioridade e status foram sugeridos pelo texto. Confira no editor antes de publicar.`);
   if (!sections.length) sections.push({ ...blankSection('text'), title: 'Conteúdo', text: toMd(lines0) });
   const today = new Date().toLocaleDateString('pt-BR');
-  return { kind: 'document', title: title || `Relatório · ${today}`, doc: cleanDoc({ meta, sections }), warnings, origin: 'Texto colado' };
+  return { kind: 'document', title: title || `Relatório · ${today}`, doc: cleanDoc({ meta, sections }), warnings: [...warnings, ...limitWarnings(sections)], origin: 'Texto colado' };
 }

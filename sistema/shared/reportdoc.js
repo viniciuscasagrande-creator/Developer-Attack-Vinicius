@@ -92,9 +92,14 @@ export function cleanSection(s) {
       break;
     case 'checklist': out.checks = (Array.isArray(s.checks) ? s.checks : []).slice(0, LIMITS.items).map(c => ({ t: str(c?.t, 400), ok: !!c?.ok })); break;
     case 'image': {
-      const data = typeof s.data === 'string' && /^[A-Za-z0-9+/=]*$/.test(s.data) && s.data.length * 0.75 <= LIMITS.imageBytes ? s.data : '';
+      // Aceita base64 com quebras de linha ou com o prefixo "data:image/...;base64," (o tipo vem dele).
+      const raw = typeof s.data === 'string' ? s.data : '';
+      const pre = raw.match(/^data:(image\/[a-z+.-]+);base64,/i);
+      const b64 = (pre ? raw.slice(pre[0].length) : raw).replace(/\s+/g, '');
+      const data = /^[A-Za-z0-9+/=]*$/.test(b64) && b64.length * 0.75 <= LIMITS.imageBytes ? b64 : '';
+      const mime = pre ? pre[1].toLowerCase() : s.mime;
       out.caption = str(s.caption, 300); out.name = str(s.name, 120);
-      out.mime = data && /^image\/(png|jpeg|gif|webp)$/.test(s.mime) ? s.mime : data ? 'image/png' : '';
+      out.mime = data && /^image\/(png|jpeg|gif|webp)$/.test(mime) ? mime : data ? 'image/png' : '';
       out.data = data;
       break;
     }

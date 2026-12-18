@@ -5,7 +5,7 @@ import { useApp } from './store.jsx';
 import { api } from './api.js';
 import I from './icons.jsx';
 import {
-  StatusBtn, AssigneeBtn, PrioBtn, TagsBtn, Check, Box, Avatar, Dot, Meter, MoreMenu, PopBtn, SlaChip,
+  StatusBtn, AssigneeBtn, PrioBtn, TagsBtn, Check, Box, Avatar, Dot, Meter, MoreMenu, PopBtn, SlaChip, DateField,
 } from './ui.jsx';
 import {
   taskById, listOfTask, pathOf, childrenOf, fieldsOf, etapasOf, statusOfTask, statusesOfTask, isDoneT, userById, dueT,
@@ -19,7 +19,13 @@ export default function TaskModal({ id, close, open, confirm }) {
   const [desc, setDesc] = useState('');
   const [tab, setTab] = useState('all');
   const titleRef = useRef(null);
-  useEffect(() => { if (t) { setTitle(t.t); setDesc(t.d); } }, [t?.id, t?.t, t?.d]); // eslint-disable-line react-hooks/exhaustive-deps
+  const descRef = useRef(null);
+  // Mudança vinda do servidor (outra pessoa ou a recarga) não apaga o que está sendo digitado no campo com foco.
+  useEffect(() => {
+    if (!t) return;
+    if (document.activeElement !== titleRef.current) setTitle(t.t);
+    if (document.activeElement !== descRef.current) setDesc(t.d);
+  }, [t?.id, t?.t, t?.d]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (t?.t === 'Nova tarefa') titleRef.current?.select(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { // altura automática do título
     const el = titleRef.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
@@ -96,9 +102,9 @@ export default function TaskModal({ id, close, open, confirm }) {
               <Prop icon="user" k="Responsáveis"><AssigneeBtn t={t} className="pv" /></Prop>
               <Prop icon="cal" k="Datas">
                 <span className="pv">
-                  <input type="date" value={t.start} disabled={guest} onChange={e => upd({ start: e.target.value }, 'Início salvo')} aria-label="Início" title="Início" />
+                  <DateField value={t.start} disabled={guest} onSave={v => upd({ start: v }, 'Início salvo')} aria-label="Início" title="Início" />
                   <span className="faint">→</span>
-                  <input type="date" value={t.due} disabled={guest} onChange={e => upd({ due: e.target.value }, 'Prazo salvo')} aria-label="Prazo" title="Prazo" />
+                  <DateField value={t.due} disabled={guest} onSave={v => upd({ due: v }, 'Prazo salvo')} aria-label="Prazo" title="Prazo" />
                 </span>
               </Prop>
               <Prop icon="flag" k="Prioridade"><PrioBtn t={t} className="pv" /></Prop>
@@ -139,7 +145,7 @@ export default function TaskModal({ id, close, open, confirm }) {
 
             <div className="tm-sec">
               <div className="tm-sec-h"><h4><I n="doc" size={15} />Descrição</h4></div>
-              <textarea className="desc" value={desc} readOnly={guest} onChange={e => setDesc(e.target.value)} onBlur={() => desc !== t.d && upd({ d: desc }, 'Descrição salva')}
+              <textarea ref={descRef} className="desc" value={desc} readOnly={guest} onChange={e => setDesc(e.target.value)} onBlur={() => desc !== t.d && upd({ d: desc }, 'Descrição salva')}
                 placeholder="Adicione detalhes, critérios de aceite, links…" rows={Math.min(14, Math.max(4, desc.split('\n').length + 1))} />
               {t.ref && <p className="note">Na reunião: <a href={'#/transcricao/' + t.ref.slice(0, 5)} onClick={close}>[{t.ref}] ver na transcrição</a></p>}
             </div>

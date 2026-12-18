@@ -135,6 +135,7 @@ export function buildReport(S, o, now = Date.now()) {
     }
   }
   for (const t of tasks) for (const e of t.time) {
+    if (!allTime && !inPeriod(e.start)) continue; // mesmo recorte do registro de tempo
     const nm = userById(S, e.user_id)?.name; if (!nm) continue;
     const x = people.get(nm) || { name: nm, total: 0, done: 0, open: 0, late: 0, timeMs: 0 };
     x.timeMs += (e.end || now) - e.start; people.set(nm, x);

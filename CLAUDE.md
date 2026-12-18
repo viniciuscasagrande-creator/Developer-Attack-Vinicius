@@ -16,7 +16,7 @@ Este repositório é o **painel de acompanhamento**, não o código do Radar de 
 
 Reimplementação do painel com servidor próprio. Detalhes em [sistema/README.md](sistema/README.md).
 
-- Stack: Express 5 · banco SQLite (`node:sqlite`, local) **ou** Postgres (`pg`, quando há `DATABASE_URL`) · React 19 + Vite 7 · JavaScript (sem TypeScript).
+- Stack: Express 5 · banco SQLite (`node:sqlite`, local) **ou** Postgres (`pg`, quando há `DATABASE_URL`) · React 19 + Vite 8 · JavaScript (sem TypeScript).
 - `server/src/db.js` dá a mesma interface assíncrona aos dois bancos (`all/get/run/exec/tx`, marcador `?`). SQL novo precisa rodar nos dois: os testes rodam em SQLite e em PGlite.
 - Web: Vercel (`sistema/api/index.js` + `sistema/vercel.json`, Root Directory = `sistema`) + Neon Postgres. Na Vercel não há SSE: o cliente consulta `/api/health` a cada 3 s. `APP_PASSWORD` é obrigatória lá. Guia: `sistema/DEPLOY-VERCEL.md`.
 - Modelo v2 (estilo ClickUp): espaços → pastas → listas (status próprios por lista, com tipo backlog/open/active/pause/done; o status concluído sempre tem chave `done`), tarefas com responsáveis, tags, campos personalizados, dependências, anexos (base64 no banco, até 4 MB), tempo, recorrência, subtarefas (`parent_id`) e checklist; notificações (@menção), visões salvas, Docs (`pages`), pessoas com papéis admin/member/guest/viewer (viewer = somente visualização) e convites; `users.invite_only` impede usar a pessoa pela senha da equipe (vale também para quem já criou conta própria). O sistema é a central de atividades do Vinícius (vários projetos): convidado/visualização só vê os espaços liberados em `space_members` (Pessoas → botão de projetos); solicitações de tarefa (`requests`) e notificações por e-mail (Resend, `RESEND_API_KEY`). Esquema e migração automática v1→v2 em `server/src/schema.js` (rodada por `Store.open`). Snapshot do Neon antes da migração: `snap-lucky-art-b61qbsfg`.
@@ -69,7 +69,7 @@ Reimplementação do painel com servidor próprio. Detalhes em [sistema/README.m
 - Prazos padrão em **horas úteis** (resposta / resolução): P1 1h/8h · P2 4h/16h · P3 8h/24h · P4 16h/40h.
 - Horário comercial: 09:00–18:00, dias úteis, **sempre no horário de Brasília** (`wall`/`atWall`/`dayAt` em `shared/domain.js`): o servidor na Vercel roda em UTC e precisa contar as mesmas horas do navegador.
 - Tipos: Incidente, Problema, Requisição de mudança, Requisição de serviço.
-- Relógio **pausa** em "Aguardando validação" e "Bloqueado". Antes do início planejado da etapa mostra "Inicia dd/mm 09:00"; se a atividade for colocada em andamento antes, conta na hora.
+- Relógio **pausa** em "Aguardando validação" e "Bloqueado", e também quando a atividade volta para o Backlog depois de iniciada. Antes do início planejado da etapa mostra "Inicia dd/mm 09:00"; se a atividade for colocada em andamento antes, conta na hora.
 - Status: Backlog → A fazer → Em andamento → Aguardando validação → Bloqueado → Concluído.
 
 ## Cronograma (validação da Naila ao fim de cada etapa)

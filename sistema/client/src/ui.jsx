@@ -154,8 +154,26 @@ export function PrioBtn({ t, className = 'cell-btn' }) {
   );
 }
 
-export function UsersPicker({ selected, onChange, close }) {
+/**
+ * Seleção múltipla com estado local: cliques rápidos somam sobre o último clique (não sobre o dado
+ * ainda não recarregado) e os envios saem em fila, na ordem dos cliques.
+ */
+export function useLiveSel(selected, onChange) {
+  const [sel, setSel] = useState(selected);
+  const pending = useRef(0), chain = useRef(Promise.resolve());
+  const key = JSON.stringify(selected);
+  useEffect(() => { if (!pending.current) setSel(selected); }, [key]);
+  const pick = next => {
+    setSel(next);
+    pending.current++;
+    chain.current = chain.current.then(() => onChange(next)).catch(() => {}).finally(() => { pending.current--; });
+  };
+  return [sel, pick];
+}
+
+export function UsersPicker({ selected: selected0, onChange: onChange0, close }) {
   const { S } = useApp();
+  const [selected, onChange] = useLiveSel(selected0, onChange0);
   const [q, setQ] = useState('');
   const us = S.users.filter(u => u.active && u.name.toLowerCase().includes(q.toLowerCase()));
   return (
@@ -183,8 +201,9 @@ export function AssigneeBtn({ t, className = 'cell-btn', size = '' }) {
   );
 }
 
-export function TagsPicker({ spaceId, selected, onChange }) {
+export function TagsPicker({ spaceId, selected: selected0, onChange: onChange0 }) {
   const { S, act } = useApp();
+  const [selected, onChange] = useLiveSel(selected0, onChange0);
   const [q, setQ] = useState('');
   const all = tagsOfSpace(S, spaceId);
   const tags = all.filter(g => g.name.toLowerCase().includes(q.toLowerCase()));
@@ -220,6 +239,22 @@ export function TagsBtn({ t, className = 'cell-btn' }) {
   );
 }
 
+/**
+ * Campo de data que grava no servidor só com a data completa: pelo calendário grava na hora;
+ * digitando, não grava "0002-…" a cada tecla (espera o ano inteiro ou a saída do campo).
+ */
+export function DateField({ value, onSave, ...rest }) {
+  const full = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100;
+  const last = useRef(value || '');
+  last.current = value || '';
+  const save = v => { if (v !== last.current) { last.current = v; onSave(v); } };
+  return (
+    <input type="date" key={value || ''} defaultValue={value || ''} {...rest}
+      onChange={e => { if (full(e.target.value)) save(e.target.value); }}
+      onBlur={e => { const v = e.target.value; if (!e.target.validity.badInput && (v === '' || full(v))) save(v); }} />
+  );
+}
+
 export function DueLabel({ t }) {
   const { S, now } = useApp();
   const d = dueT(S, t);
@@ -235,7 +270,7 @@ export function DueBtn({ t, className = 'cell-btn' }) {
       render={close => (
         <>
           <div className="ph">Prazo</div>
-          <div className="pf"><input className="inp" type="date" defaultValue={t.due} autoFocus onChange={e => { act(() => api.updateTask(t.id, { due: e.target.value }), 'Prazo salvo'); }} /></div>
+          <div className="pf"><DateField className="inp" value={t.due} autoFocus onSave={v => act(() => api.updateTask(t.id, { due: v }), v ? 'Prazo salvo' : 'Prazo removido')} /></div>
           {[['Hoje', 0], ['Amanhã', 1], ['Em 1 semana', 7]].map(([n, d]) => (
             <button key={n} className="opt" onClick={() => { close(); const x = new Date(); x.setDate(x.getDate() + d); act(() => api.updateTask(t.id, { due: isoDay(x) }), 'Prazo: ' + n.toLowerCase()); }}>
               <I n="cal" />{n}

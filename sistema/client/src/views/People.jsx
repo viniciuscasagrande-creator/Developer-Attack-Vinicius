@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
-import { Avatar, PopBtn, Box } from '../ui.jsx';
+import { Avatar, PopBtn, Box, useLiveSel } from '../ui.jsx';
 import { isDoneT } from '../model.js';
 
 const ROLES = { admin: 'Administrador', member: 'Membro', guest: 'Convidado', viewer: 'Somente visualização' };
@@ -96,9 +96,9 @@ export default function People({ isAdmin, confirm }) {
 /** Projetos (espaços) que o convidado pode ver. */
 function ProjectsBtn({ u }) {
   const { S, act } = useApp();
-  const mine = (S.access || {})[u.id] || [];
+  const [mine, setMine] = useLiveSel((S.access || {})[u.id] || [], ids => act(() => api.setUserSpaces(u.id, ids), 'Projetos atualizados', { undoable: false }));
   const names = S.spaces.filter(s => mine.includes(s.id)).map(s => s.name);
-  const toggle = id => act(() => api.setUserSpaces(u.id, mine.includes(id) ? mine.filter(x => x !== id) : [...mine, id]), 'Projetos atualizados', { undoable: false });
+  const toggle = id => setMine(mine.includes(id) ? mine.filter(x => x !== id) : [...mine, id]);
   return (
     <PopBtn className={'btn sm ' + (mine.length ? '' : 'danger')} title={names.length ? 'Vê: ' + names.join(', ') : 'Não vê nenhum projeto'} width={260} align="right"
       render={() => (

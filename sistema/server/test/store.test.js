@@ -855,3 +855,44 @@ describe('varredura 18/12 (regressões)', () => {
     } finally { server.close(); }
   });
 });
+
+describe('pendências da varredura (regressões)', () => {
+  const cfg = { h0: 9, h1: 18, sla: { P1: { r: 1, s: 8 }, P2: { r: 4, s: 16 }, P3: { r: 8, s: 24 }, P4: { r: 16, s: 40 } } };
+
+  test('voltar para o Backlog pausa o relógio do SLA', () => {
+    const list = { statuses: DEFAULT_STATUSES.map(x => x).concat([{ k: 'backlog', n: 'Backlog', type: 'backlog' }]) };
+    const t = { imp: 2, urg: 2, status: 'todo', pausedMs: 0 };
+    applyStatus(t, 'doing', cfg, atWall(2026, 11, 14, 9), list);
+    applyStatus(t, 'backlog', cfg, atWall(2026, 11, 14, 10), list);
+    const s = sla(t, cfg, atWall(2026, 11, 16, 10));
+    assert.deepEqual([s.st, s.el], ['wait', 1 * H]);
+    applyStatus(t, 'doing', cfg, atWall(2026, 11, 16, 10), list);
+    assert.equal(sla(t, cfg, atWall(2026, 11, 16, 11)).el, 2 * H);
+  });
+
+  for (const [name, mk] of Object.entries(ENGINES)) test(`senha da equipe, DevCentral simultâneo e backup malformado · ${name}`, async () => {
+    const s = await Store.open(await mk());
+    const env = { VERCEL: '1', APP_PASSWORD: 'segredo-da-equipe', DEVCENTRAL_TOKEN: 'chave-secreta-123' };
+    const server = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    try {
+      const team = { cookie: (await fetch(`${base}/login`, json('POST', { password: 'segredo-da-equipe' }))).headers.get('set-cookie').split(';')[0] };
+      // nome que não está cadastrado lê, mas não grava
+      const ghost = { ...team, 'x-user': 'Ninguém' };
+      assert.equal((await fetch(`${base}/state`, { headers: ghost })).status, 200);
+      assert.equal((await fetch(`${base}/tasks`, json('POST', { list_id: 1, t: 'x' }, ghost))).status, 403);
+      // o mesmo alerta chegando duas vezes ao mesmo tempo vira uma tarefa só
+      const send = () => fetch(`${base}/integrations/devcentral`, json('POST', { alert: { id: 'al-dup', state: 'active', severity: 'critical', title: 'API fora', project_name: 'radar' } }, { authorization: 'Bearer chave-secreta-123' })).then(r => r.json());
+      const [a, b] = await Promise.all([send(), send()]);
+      assert.equal(a.task, b.task);
+      assert.equal((await s.db.get("SELECT COUNT(*) AS c FROM tasks WHERE t LIKE '%API fora%'")).c, 1);
+      assert.equal((await s.db.get("SELECT COUNT(*) AS c FROM spaces WHERE name = 'DevCentral · Operações'")).c, 1);
+      // backup malformado: 400 com motivo, nada muda
+      const adm = { ...team, 'x-user': encodeURIComponent('Vinícius') };
+      const before = (await s.getState()).tasks.length;
+      assert.equal((await fetch(`${base}/import`, json('POST', { v: 2, spaces: [{ id: 1, name: 'x' }], tasks: 'nada', lists: [], cfg: { sla: {} } }, adm))).status, 400);
+      assert.equal((await fetch(`${base}/import`, json('POST', { v: 2, spaces: [{ name: 'x' }], tasks: [], lists: [], cfg: { sla: {} } }, adm))).status, 400);
+      assert.equal((await s.getState()).tasks.length, before);
+    } finally { server.close(); }
+  });
+});

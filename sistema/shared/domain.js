@@ -133,7 +133,7 @@ export const isLate = (t, etapas, now = Date.now()) => {
 /**
  * Aplica a transição de status sobre o objeto da atividade (mutável) e devolve o texto do histórico.
  * Mesmas regras do painel original: o relógio começa ao sair do backlog (ou na hora, se começar antes
- * do horário planejado), pausa em "Aguardando validação"/"Bloqueado" e a resposta é a 1ª vez em andamento.
+ * do horário planejado), pausa em "Aguardando validação"/"Bloqueado" (e ao voltar para o Backlog) e a resposta é a 1ª vez em andamento.
  */
 export function applyStatus(t, k, cfg, now = Date.now(), list = null) {
   const prev = t.status;
@@ -143,7 +143,8 @@ export function applyStatus(t, k, cfg, now = Date.now(), list = null) {
   if (t.pauseStart) { t.pausedMs = (t.pausedMs || 0) + biz(t.pauseStart, now, cfg); t.pauseStart = null; }
   // Reaberta: o tempo em que ficou concluída não conta no SLA.
   if (t.resolvedAt && type !== 'done') t.pausedMs = (t.pausedMs || 0) + biz(t.resolvedAt, now, cfg);
-  if (type === 'pause') t.pauseStart = now;
+  // Pausa o relógio: status de espera, ou devolvida ao Backlog depois de o SLA já ter começado.
+  if (type === 'pause' || (type === 'backlog' && t.openedAt && t.openedAt <= now)) t.pauseStart = now;
   if (!t.respondedAt && ['active', 'pause', 'done'].includes(type)) t.respondedAt = now;
   t.resolvedAt = type === 'done' ? now : null;
   t.status = k;

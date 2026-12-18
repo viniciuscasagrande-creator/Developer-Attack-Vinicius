@@ -1,5 +1,5 @@
 // Página de uma lista: abas de visão (Lista, Quadro, Calendário, Tabela…), barra de filtros e visões salvas.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { prio, sla, msgValidacao } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
@@ -39,12 +39,18 @@ const BASE_TABS = {
 export default function ListPage({ l, view, open, top, crumbs, newTask, setModal, showMsg, listMenu, guest }) {
   const { S, act, notify } = useApp();
   const key = 'dav-f-' + l.id;
-  const [f, setF] = useState(() => { try { return { ...EMPTY_F, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return EMPTY_F; } });
-  useEffect(() => { localStorage.setItem(key, JSON.stringify(f)); }, [f, key]);
+  const readF = () => { try { return { ...EMPTY_F, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return EMPTY_F; } };
+  const [f, setF] = useState(readF);
 
   const saved = S.views.filter(v => v.list_id === l.id);
   const sv = view.startsWith('v') && /^v\d+$/.test(view) ? saved.find(v => v.id === +view.slice(1)) : null;
-  useEffect(() => { if (sv) setF({ ...EMPTY_F, ...sv.config }); }, [sv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Visão salva usa a configuração dela sem tocar nos filtros da pessoa; ao sair, os filtros dela voltam.
+  const skipSave = useRef(false);
+  useEffect(() => { skipSave.current = true; setF(sv ? { ...EMPTY_F, ...sv.config } : readF()); }, [sv?.id, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (skipSave.current) { skipSave.current = false; return; } // ainda é o filtro da visão anterior
+    if (!sv) localStorage.setItem(key, JSON.stringify(f));
+  }, [f, key, sv]);
   const kind = sv ? sv.kind : view;
 
   const tabs = ['lista', 'quadro', 'calendario', 'tabela', 'visao'];
@@ -81,7 +87,7 @@ export default function ListPage({ l, view, open, top, crumbs, newTask, setModal
       {saved.map(v => (
         <a key={'v' + v.id} href={`#/l/${l.id}/v${v.id}`} className={'vtab ' + (sv?.id === v.id ? 'on' : '')} title={'Visão salva: ' + BASE_TABS[v.kind]?.[0]}>
           <I n={BASE_TABS[v.kind]?.[1] || 'list'} />{v.name}
-          {sv?.id === v.id && !guest && <button className="ibtn" style={{ width: 20, height: 20 }} onClick={e => { e.preventDefault(); act(() => api.deleteView(v.id), 'Visão removida', { undoable: false }).then(() => go(`l/${l.id}/${v.kind}`)); }} aria-label="Remover visão"><I n="x" size={12} /></button>}
+          {sv?.id === v.id && !guest && <button className="ibtn" style={{ width: 20, height: 20 }} onClick={e => { e.preventDefault(); act(() => api.deleteView(v.id), 'Visão removida', { undoable: false }).then(r => r !== undefined && go(`l/${l.id}/${v.kind}`)); }} aria-label="Remover visão"><I n="x" size={12} /></button>}
         </a>
       ))}
     </nav>

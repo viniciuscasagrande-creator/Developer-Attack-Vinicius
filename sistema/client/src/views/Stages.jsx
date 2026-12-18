@@ -3,7 +3,7 @@ import { WD, fD, parseDay, msgValidacao, OUT_OF_SCOPE } from '@shared/domain.js'
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
-import { Meter, ValChip, ValSelect, Avatars } from '../ui.jsx';
+import { Meter, ValChip, ValSelect, Avatars, DateField } from '../ui.jsx';
 import { tasksOfList, etapasOf, isDoneT, pct } from '../model.js';
 
 export default function Stages({ l, showMsg, guest }) {
@@ -64,8 +64,8 @@ export default function Stages({ l, showMsg, guest }) {
                 <div className="acts">
                   {e.id < OUT_OF_SCOPE && (
                     <>
-                      <label className="note">Início <input type="date" value={e.s} onChange={ev => act(() => api.updateStage(l.id, e.id, { s: ev.target.value }), `Etapa ${e.id}: início alterado`)} /></label>
-                      <label className="note">Entrega <input type="date" value={e.e} onChange={ev => act(() => api.updateStage(l.id, e.id, { e: ev.target.value }), `Etapa ${e.id}: entrega alterada`)} /></label>
+                      <label className="note">Início <DateField value={e.s} onSave={v => act(() => api.updateStage(l.id, e.id, { s: v }), `Etapa ${e.id}: início alterado`)} /></label>
+                      <label className="note">Entrega <DateField value={e.e} onSave={v => act(() => api.updateStage(l.id, e.id, { e: v }), `Etapa ${e.id}: entrega alterada`)} /></label>
                     </>
                   )}
                   <ValSelect value={e.val} onChange={v => setVal(e, v)} />
