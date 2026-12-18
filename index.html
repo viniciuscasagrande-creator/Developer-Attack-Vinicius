@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Developer Attack Vinicius</title>
+<meta name="claude:search" content="Painel de acompanhamento estilo quadro de tarefas, com etapas, status, prazos e SLA por prioridade (ITIL). Lista, quadro kanban, cronograma, critérios de aceite e pontos em aberto, com ata e transcrição da reunião pesquisáveis. Parecido com um ClickUp ou Trello simplificado.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,700;112,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -1024,8 +1025,28 @@ function seed(){
 }
 
 let S;
-try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
-if(!S||!S.tasks)S=seed();
+/* Normaliza o estado vindo do backup, do navegador ou da nuvem: completa o que falta com a ata e força os tipos
+   (ids, números, status válidos). Um arquivo incompleto ou malicioso não quebra o painel nem injeta HTML. */
+function normalize(r){
+  if(!r||typeof r!=='object'||!Array.isArray(r.tasks))return null;
+  const base=seed(),obj=x=>x&&typeof x==='object',arr=v=>Array.isArray(v)?v:[],str=v=>v==null?'':String(v);
+  const num=(v,d)=>Number.isFinite(+v)&&v!==''&&v!=null?+v:d,int=(v,a,b,d)=>Math.min(b,Math.max(a,Math.round(num(v,d)))),ts=v=>v==null||v===''?null:num(v,null);
+  const day=v=>/^\d{4}-\d{2}-\d{2}$/.test(str(v))?str(v):'',okSt=new Set(STATUS.map(x=>x.k)),VALS=['pendente','validacao','aprovada','reprovada'];
+  const tasks=r.tasks.filter(t=>obj(t)&&t.id!=null&&t.id!=='').map(t=>({...t,id:str(t.id),tela:str(t.tela),tipo:str(t.tipo),
+    imp:int(t.imp,1,3,2),urg:int(t.urg,1,3,2),etapa:int(t.etapa,0,7,7),t:str(t.t),d:str(t.d),ref:str(t.ref),
+    status:okSt.has(t.status)?t.status:'backlog',resp:str(t.resp),due:day(t.due),
+    sub:arr(t.sub).filter(obj).map(x=>({t:str(x.t),ok:!!x.ok})),log:arr(t.log).filter(obj).map(x=>({at:num(x.at,0),txt:str(x.txt)})),
+    openedAt:ts(t.openedAt),respondedAt:ts(t.respondedAt),resolvedAt:ts(t.resolvedAt),pauseStart:ts(t.pauseStart),pausedMs:num(t.pausedMs,0),respPausedMs:num(t.respPausedMs,0)}));
+  const etapas=arr(r.etapas).filter(obj).map(e=>({...e,id:int(e.id,0,7,7),n:str(e.n),s:day(e.s),e:day(e.e),v:str(e.v),val:VALS.includes(e.val)?e.val:'pendente'}));
+  const ac=arr(r.ac).filter(obj).map(a=>({...a,id:int(a.id,0,1e6,0),t:str(a.t),links:arr(a.links).map(str),ok:!!a.ok,at:ts(a.at)}));
+  const pd=arr(r.pd).filter(obj).map(x=>({...x,id:int(x.id,0,1e6,0),q:str(x.q),c:str(x.c),links:arr(x.links).map(str),dec:str(x.dec),done:!!x.done}));
+  const c=obj(r.cfg)?r.cfg:{},h0=int(c.h0,0,23,9),h1=int(c.h1,1,24,18),sla={};
+  for(const p of ['P1','P2','P3','P4']){const b=base.cfg.sla[p],x=obj(c.sla)&&obj(c.sla[p])?c.sla[p]:{};sla[p]={r:num(x.r,0)>0?+x.r:b.r,s:num(x.s,0)>0?+x.s:b.s}}
+  return {...r,v:1,updatedAt:num(r.updatedAt,0),tasks,etapas:etapas.length?etapas:base.etapas,ac:Array.isArray(r.ac)?ac:base.ac,pd:Array.isArray(r.pd)?pd:base.pd,
+    cfg:{...c,h0:h0<h1?h0:9,h1:h0<h1?h1:18,sla}};
+}
+try{S=normalize(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){S=null}
+if(!S)S=seed();
 const UI={view:'visao',g:'etapa',closed:{},f:{q:'',st:'',p:'',tela:'',resp:''},open:null};
 try{Object.assign(UI,JSON.parse(localStorage.getItem(KEY+'-ui')||'{}'),{open:null})}catch(e){}
 
@@ -1045,7 +1066,7 @@ function sla(t,now=Date.now()){
   if(t.openedAt>now)return{p,st:'na',lab:'Inicia '+fDT(t.openedAt),pct:0,tgt:pol.s};
   const end=t.resolvedAt||now;let paused=t.pausedMs||0;if(t.pauseStart&&!t.resolvedAt)paused+=biz(t.pauseStart,now);
   const el=Math.max(0,biz(t.openedAt,end)-paused),tgt=pol.s*H,pct=el/tgt;
-  const rEl=t.respondedAt?biz(t.openedAt,t.respondedAt):el,rOk=rEl<=pol.r*H;
+  const rEl=t.respondedAt?Math.max(0,biz(t.openedAt,t.respondedAt)-(t.respPausedMs||0)):el,rOk=rEl<=pol.r*H;
   const left=(tgt-el)/H;
   let st,lab;
   if(t.resolvedAt){st=pct<=1?'met':'late';lab=pct<=1?'SLA cumprido':'Resolvido fora do SLA'}
@@ -1060,13 +1081,28 @@ const dueOf=t=>{if(t.due)return new Date(pd8(t.due).setHours(18));const e=S.etap
 const isLate=t=>{const d=dueOf(t);return d&&t.status!=='done'&&Date.now()>+d};
 
 /* ---------- persistência ---------- */
-let undoStack=[],db=null,ref=null,writing=false,again=false,saveT=null,ro=false;
+let undoStack=[],db=null,ref=null,writing=false,again=false,saveT=null,ro=false,loaded=false,lastAt=0;
 function snap(msg){undoStack.push(JSON.stringify(S));if(undoStack.length>30)undoStack.shift();if(msg)toast(msg)}
-function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(saveT);saveT=setTimeout(push,700);render()}
+function save(){S.updatedAt=Date.now();
+  // Se o resultado não puder ser exibido, volta atrás e não grava nada (nem aqui nem na nuvem).
+  try{render()}catch(e){console.error(e);if(undoStack.length){S=JSON.parse(undoStack.pop());render()}toast('Alteração desfeita: o painel não conseguiu exibir o resultado.');return}
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(saveT);saveT=setTimeout(push,700)}
 function saveUI(){try{localStorage.setItem(KEY+'-ui',JSON.stringify({view:UI.view,g:UI.g,closed:UI.closed,f:UI.f}))}catch(e){}}
-async function push(){if(!ref||ro)return;if(writing){again=true;return}writing=true;
-  try{await ref.set({json:JSON.stringify(S),at:S.updatedAt});setSync('cloud')}catch(e){if(e&&e.code==='invalid_argument'){ro=true;$('#ro').classList.add('on');setSync('ro')}else setSync('local')}
+/* Adota a versão da nuvem (normalizada). conflict: outra pessoa salvou antes desta gravação. */
+function adopt(d,conflict){let r=null;try{r=normalize(JSON.parse(d.json))}catch(e){}
+  if(!r)return false;S=r;lastAt=d.at||0;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();setSync('cloud');
+  if(conflict)toast('Outra pessoa salvou o painel antes de você: carreguei a versão atual. Refaça a sua última alteração.');return true}
+async function push(){saveT=null;if(!ref||ro||!loaded)return;if(writing){again=true;return}writing=true;
+  try{
+    // Relê antes de gravar: se a nuvem mudou desde a última leitura, não sobrescreve o trabalho de outra pessoa.
+    const sn=await ref.get(),d=sn.exists?sn.data():null;
+    if(d&&(d.at||0)!==lastAt&&adopt(d,true)){}
+    else{await ref.set({json:JSON.stringify(S),at:S.updatedAt});lastAt=S.updatedAt;setSync('cloud')}
+  }catch(e){if(e&&e.code==='invalid_argument'){ro=true;$('#ro').classList.add('on');setSync('ro')}else setSync('local')}
   writing=false;if(again){again=false;push()}}
+/* A cada 20 s, sem gravação pendente, traz o que outra pessoa salvou. */
+setInterval(async()=>{if(!ref||!loaded||writing||saveT||document.hidden)return;
+  try{const sn=await ref.get();if(sn.exists&&(sn.data().at||0)!==lastAt&&!saveT&&!writing)adopt(sn.data(),false)}catch(e){}},20000);
 function setSync(k){const el=$('#sync');el.className='sync '+(k==='cloud'?'cloud':k==='ro'?'ro':'local');el.querySelector('span').textContent=k==='cloud'?'Salvo na nuvem · '+fDT(S.updatedAt||Date.now()):k==='ro'?'Somente leitura':k==='off'?'Nuvem indisponível · salvo neste navegador':'Salvo neste navegador'}
 async function connect(){
   let tries=0;while(!(window.claude&&window.claude.use)&&tries++<20)await new Promise(r=>setTimeout(r,150));
@@ -1076,11 +1112,13 @@ async function connect(){
   ref=db.doc('board/state');
   const tm=setTimeout(()=>setSync('off'),10000);
   try{const sn=await ref.get();clearTimeout(tm);
-    if(sn.exists){const d=sn.data();let r=null;try{r=JSON.parse(d.json)}catch(e){}
-      if(r&&r.tasks&&(r.updatedAt||0)>=(S.updatedAt||0)){S=r;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();setSync('cloud')}
+    // Só depois desta leitura o painel grava na nuvem (antes disso, um quadro vazio do navegador apagaria o compartilhado).
+    loaded=true;
+    if(sn.exists){const d=sn.data();lastAt=d.at||0;let r=null;try{r=normalize(JSON.parse(d.json))}catch(e){}
+      if(r&&(r.updatedAt||0)>=(S.updatedAt||0))adopt(d,false);
       else push()}
     else if(S.updatedAt)push();else setSync('cloud');
-  }catch(e){clearTimeout(tm);setSync('local')}
+  }catch(e){clearTimeout(tm);ref=null;loaded=false;setSync('local')}
 }
 
 /* ---------- mudanças ---------- */
@@ -1088,16 +1126,17 @@ const T=id=>S.tasks.find(t=>t.id===id);
 function setStatus(t,k,quiet){const prev=t.status;if(prev===k)return;if(!quiet)snap(t.id+': '+SN(k));const now=Date.now();
   if(k!=='backlog'&&(!t.openedAt||(t.openedAt>now&&k!=='todo')))t.openedAt=now;
   if(t.pauseStart){t.pausedMs=(t.pausedMs||0)+biz(t.pauseStart,now);t.pauseStart=null}
+  if(t.resolvedAt&&k!=='done')t.pausedMs=(t.pausedMs||0)+biz(t.resolvedAt,now); // reaberta: o tempo concluída não conta
   if(isPause(k)&&k!=='done')t.pauseStart=now;
-  if(!t.respondedAt&&['doing','review','done'].includes(k))t.respondedAt=now;
+  if(!t.respondedAt&&['doing','review','done'].includes(k)){t.respondedAt=now;t.respPausedMs=t.pausedMs||0}
   t.resolvedAt=k==='done'?now:null;
   t.log.unshift({at:now,txt:'Status: '+SN(prev)+' → '+SN(k)});t.status=k}
 
 /* ---------- render ---------- */
-const chipSt=k=>`<span class="chip st-${k}">${esc(SN(k))}</span>`;
+const chipSt=k=>`<span class="chip st-${esc(k)}">${esc(SN(k))}</span>`;
 const chipP=p=>`<span class="chip ${p}" title="${esc(PN[p])}">${p}</span>`;
 const chipSla=s=>`<span class="chip sla-${s.st}">${esc(s.lab)}</span>`;
-const stSel=t=>`<select class="stsel st-${t.status}" data-st="${esc(t.id)}" aria-label="Status de ${esc(t.id)}">${STATUS.map(s=>`<option value="${s.k}"${s.k===t.status?' selected':''}>${s.n}</option>`).join('')}</select>`;
+const stSel=t=>`<select class="stsel st-${esc(t.status)}" data-st="${esc(t.id)}" aria-label="Status de ${esc(t.id)}">${STATUS.map(s=>`<option value="${s.k}"${s.k===t.status?' selected':''}>${s.n}</option>`).join('')}</select>`;
 const pctDone=a=>a.length?Math.round(a.filter(t=>t.status==='done').length/a.length*100):0;
 const inScope=()=>S.tasks.filter(t=>t.etapa!==7);
 
@@ -1217,7 +1256,7 @@ function rSla(){
     <div class="kpi amb"><b>${cnt('risk')}</b><span>em risco (≥ 75% do tempo)</span></div>
     <div class="kpi red"><b>${cnt('breach')+cnt('late')}</b><span>violados</span></div>
     <div class="kpi"><b>${cnt('wait')}</b><span>pausados (aguardando validação ou bloqueio)</span></div>
-    <div class="kpi"><b>${S.tasks.filter(t=>!t.openedAt).length}</b><span>no backlog, relógio parado</span></div>
+    <div class="kpi"><b>${S.tasks.filter(t=>!t.openedAt).length}</b><span>SLA ainda não iniciado</span></div>
   </div>
   <div class="grid2">
     <div class="panel pol"><h3>Política de SLA (horas úteis)</h3>
@@ -1313,7 +1352,7 @@ document.addEventListener('change',e=>{const el=e.target,d=el.dataset;
   else if(d.es){const x=S.etapas.find(y=>y.id==d.es);snap();x.s=el.value;save()}
   else if(d.ee){const x=S.etapas.find(y=>y.id==d.ee);snap();x.e=el.value;save()}
   else if(d.pr||d.ps){const p=d.pr||d.ps,v=parseFloat(el.value);if(v>0){snap();S.cfg.sla[p][d.pr?'r':'s']=v;save()}}
-  else if(d.h){const v=parseInt(el.value,10);if(v>=0&&v<=24){snap();S.cfg[d.h]=v;save()}}
+  else if(d.h){const v=parseInt(el.value,10),h0=d.h==='h0'?v:S.cfg.h0,h1=d.h==='h1'?v:S.cfg.h1;if(v>=0&&v<=24&&h0<h1){snap();S.cfg[d.h]=v;save()}else{toast('O início do expediente precisa ser antes do fim.');render()}}
 });
 $('#flt').addEventListener('input',e=>{const m={'f-q':'q','f-st':'st','f-p':'p','f-tela':'tela','f-resp':'resp'}[e.target.id];if(m){UI.f[m]=e.target.value;saveUI();rLista()}if(e.target.id==='f-g'){UI.g=e.target.value;saveUI();rLista()}});
 $('#f-clr').onclick=()=>{UI.f={q:'',st:'',p:'',tela:'',resp:''};saveUI();rLista()};
@@ -1349,8 +1388,8 @@ $('#modal').addEventListener('click',e=>{const el=e.target;
   if(el===$('#modal')||el.dataset.close!=null)$('#modal').classList.remove('on');
   else if(el.id==='m-cp')copy($('#m-t').value,el);
   else if(el.id==='m-del'){const id=UI.open;snap(id+' excluída');S.tasks=S.tasks.filter(t=>t.id!==id);closeDrawer();$('#modal').classList.remove('on');save()}
-  else if(el.id==='m-imp'){let r;try{r=JSON.parse($('#m-t').value)}catch(x){$('#m-err').textContent='JSON inválido.';return}if(!r||!Array.isArray(r.tasks)){$('#m-err').textContent='Formato não reconhecido.';return}snap('Backup importado');S=r;$('#modal').classList.remove('on');save()}
-  else if(el.id==='m-reset'){snap('Painel restaurado para o conteúdo da ata');S=seed();$('#modal').classList.remove('on');save()}});
+  else if(el.id==='m-imp'){let r;try{r=JSON.parse($('#m-t').value)}catch(x){$('#m-err').textContent='JSON inválido.';return}const nr=normalize(r);if(!nr){$('#m-err').textContent='Formato não reconhecido.';return}snap('Backup importado');S=nr;$('#modal').classList.remove('on');save()}
+  else if(el.id==='m-reset'){/* confirmação na própria página (o confirm() do navegador é bloqueado no artifact): segundo clique em 6 s */if(el.dataset.arm!=='1'){el.dataset.arm='1';const tx=el.textContent;el.textContent='Clique de novo para apagar o andamento';$('#m-err').textContent='Isso substitui status, datas e aprovações pelo conteúdo da ata, também na nuvem. Copie o backup acima antes.';setTimeout(()=>{el.dataset.arm='';el.textContent=tx},6000);return}snap('Painel restaurado para o conteúdo da ata');S=seed();$('#modal').classList.remove('on');save()}});
 $('#tundo').onclick=()=>{const p=undoStack.pop();if(p){S=JSON.parse(p);save();toast('Desfeito')}$('#toast').classList.remove('on')};
 $('#b-new').onclick=()=>{snap('Nova atividade');let n=1;while(T('N'+n))n++;const cur=(S.etapas.find(e=>e.id<7&&e.val!=='aprovada')||S.etapas[0]).id;S.tasks.push({id:'N'+n,tela:'Gestão',tipo:'Requisição de mudança',imp:2,urg:2,etapa:cur,t:'Nova atividade',d:'',ref:'',status:'todo',resp:'VC',sub:[],log:[{at:Date.now(),txt:'Criada'}],openedAt:Date.now(),respondedAt:null,resolvedAt:null,pauseStart:null,pausedMs:0,due:''});save();openDrawer('N'+n);const ti=$('#d-t');if(ti){ti.focus();ti.select()}};
 $('#b-menu').onclick=()=>$('#side').classList.toggle('on');

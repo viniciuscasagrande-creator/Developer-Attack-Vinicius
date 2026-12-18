@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { sendMail, notificationMail } from './mail.js';
 import { devcentralApi } from './devcentral.js';
 import {
-  applyStatus, prio, statusOf, statusesOf, TIPOS, VAL, OUT_OF_SCOPE, PRIO_IMPURG, DEFAULT_STATUSES, RADAR_STATUSES, currentStage,
+  applyStatus, prio, statusOf, statusesOf, TIPOS, VAL, OUT_OF_SCOPE, PRIO_IMPURG, DEFAULT_STATUSES, RADAR_STATUSES, currentStage, wall,
 } from '../../shared/domain.js';
 import { migrate, upgradeState, userColor } from './schema.js';
 import { cleanDoc, REPORT_STATUS, FORMAT } from '../../shared/reportdoc.js';
@@ -227,15 +227,17 @@ export class Store {
       const sev = a.severity === 'critical' ? 'Crítico' : 'Aviso';
       const d = [`**Projeto:** ${proj || '—'}`, `**Gravidade:** ${sev}`, evidence && `**Evidência:** ${evidence}`, url && `[Abrir no DevCentral](${url})`,
         `_Criada automaticamente pelo DevCentral (alerta ${id})._`].filter(Boolean).join('\n\n');
-      const tid = await this.createTask({ t: `${proj ? `[${proj}] ` : ''}${title}`, d, list_id: listId, priority: a.severity === 'critical' ? 'P1' : 'P2', tipo: 'Incidente', assignees: admins }, author);
+      // Sem responsáveis até o vínculo entrar: se outra entrega do mesmo alerta vencer, ninguém é avisado à toa.
+      const tid = await this.createTask({ t: `${proj ? `[${proj}] ` : ''}${title}`, d, list_id: listId, priority: a.severity === 'critical' ? 'P1' : 'P2', tipo: 'Incidente', assignees: [] }, author);
       // Reenvio simultâneo do mesmo alerta: só um vínculo entra; o outro desfaz a tarefa criada e devolve a vencedora.
       let winner = null;
       await this.mutate(`${tid}: alerta do DevCentral`, author, async q => {
         const ins = await q.get('INSERT INTO external_links (source, external_id, task_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (source, external_id) DO NOTHING RETURNING task_id', ['devcentral', id, tid, Date.now()]);
         if (!ins) { winner = (await q.get('SELECT task_id FROM external_links WHERE source = ? AND external_id = ?', ['devcentral', id])).task_id; throw ALREADY; }
+        for (const u of admins) await q.run('INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING', [tid, u]);
         await this.notify(q, tid, 'assign', `🚨 DevCentral${proj ? ` · ${proj}` : ''}: ${title}`, author);
       }, { kind: 'edit', taskId: tid, snapshot: false }).catch(e => { if (e !== ALREADY) throw e; });
-      if (winner) { await this.deleteTask(tid, author); return { task: winner, action: 'unchanged' }; }
+      if (winner) { await this.deleteTask(tid, author, { snapshot: false }); return { task: winner, action: 'unchanged' }; }
       return { task: tid, action: 'created' };
     }
 
@@ -575,10 +577,8 @@ export class Store {
       await q.run('DELETE FROM tags WHERE space_id = ?', [id]);
       await q.run('DELETE FROM pages WHERE space_id = ?', [id]);
       await q.run('UPDATE reports SET space_id = NULL WHERE space_id = ?', [id]); // relatórios ficam como gerais
-      // Acesso de convidados e vínculo com o DevCentral saem junto: um espaço novo com o mesmo id não herda nada.
-      await q.run('DELETE FROM space_members WHERE space_id = ?', [id]);
-      const dl = await q.get("SELECT value FROM cfg WHERE key = 'devcentral_links'");
-      if (dl) { const links = JSON.parse(dl.value); if (links[id] !== undefined) { delete links[id]; await q.run(UPSERT_CFG, ['devcentral_links', JSON.stringify(links)]); } }
+      // Acesso de convidados e vínculo com o DevCentral ficam: "Desfazer" devolve o espaço com eles. Não há risco de
+      // herança, porque ids de espaço nunca são reaproveitados (AUTOINCREMENT no SQLite; sequência que não volta no Postgres).
       await q.run('DELETE FROM spaces WHERE id = ?', [id]);
     }, { kind: 'delete' });
   }
@@ -825,7 +825,8 @@ export class Store {
     const id = await this.nextTaskId(q);
     const first = (statusesOf(list).find(s => s.type === 'open') || statusesOf(list)[0]).k;
     const now = Date.now();
-    const base = add(t.due, t.recur) || add(new Date(now).toISOString().slice(0, 10), t.recur);
+    const today = wall(now), todayStr = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`; // hoje em Brasília
+    const base = add(t.due, t.recur) || add(todayStr, t.recur);
     await q.run(`INSERT INTO tasks (id, list_id, parent_id, tipo, imp, urg, etapa, t, d, ref, status, start_date, due, recur, opened_at, paused_ms, pos, created_at, creator)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(pos), 0) + 1 FROM tasks), ?, ?)`, [
       id, t.list_id, n(t.parent_id), n(t.tipo), t.imp, t.urg, t.etapa ?? null, t.t, t.d, first, add(t.start, t.recur), base, JSON.stringify(t.recur), now, now, n(author)]);
@@ -883,7 +884,7 @@ export class Store {
     }, { taskId: id });
   }
 
-  async deleteTask(id, author) {
+  async deleteTask(id, author, { snapshot = true } = {}) {
     const t = await this.task(id);
     await this.mutate(`${id} excluída: ${t.t}`, author, async q => {
       const ids = [id], seen = new Set(ids);
@@ -893,7 +894,7 @@ export class Store {
         await q.run('DELETE FROM task_deps WHERE depends_on = ?', [x]);
         await q.run('DELETE FROM tasks WHERE id = ?', [x]);
       }
-    }, { kind: 'delete', taskId: id });
+    }, { kind: 'delete', taskId: id, snapshot });
   }
 
   async setAssignees(id, userIds, author) {

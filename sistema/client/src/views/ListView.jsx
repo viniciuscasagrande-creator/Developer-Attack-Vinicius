@@ -1,11 +1,11 @@
 // Visão Lista: grupos recolhíveis (por status, responsável, prioridade, tag ou etapa) com edição em linha.
 import { useState } from 'react';
-import { prio, sla, OUT_OF_SCOPE, fD, parseDay, WD } from '@shared/domain.js';
+import { prio, sla, OUT_OF_SCOPE, parseDay, WD } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
 import { StatusBtn, AssigneeBtn, PrioBtn, DueBtn, TagsBtn, Tag, Meter, Empty, SlaChip, ValChip, Avatar } from '../ui.jsx';
-import { statusesOf, PRIOS, tagsOfSpace, etapasOf, isDoneT, childrenOf, fieldsOf, statusOfTask, userById, pct } from '../model.js';
+import { statusesOf, PRIOS, tagsOfSpace, etapasOf, isDoneT, childrenOf, fieldsOf, statusOfTask, userById, pct, fDay } from '../model.js';
 
 export default function ListView({ l, tasks, f, open, guest }) {
   const { S } = useApp();
@@ -22,7 +22,7 @@ export default function ListView({ l, tasks, f, open, guest }) {
   else if (g === 'tag') groups = [...tagsOfSpace(S, l.space_id).map(t => ({ k: 't' + t.id, label: <Tag g={t} />, a: tasks.filter(x => x.tags.includes(t.id)) })), { k: 't0', label: <b>Sem tag</b>, a: tasks.filter(x => !x.tags.length) }];
   else if (g === 'etapa') groups = [...etapasOf(S, l.id).map(e => ({
     k: 'e' + e.id, label: <><span className="pill soft" style={{ '--c': e.id === OUT_OF_SCOPE ? '#8a8f98' : '#1d7bff' }}>{e.id < OUT_OF_SCOPE ? 'Etapa ' + e.id : 'Depois'}</span><b>{e.n}</b><ValChip v={e.val} /></>,
-    sub: e.e ? `entrega ${WD[parseDay(e.e).getDay()]} ${fD(+parseDay(e.e))}` : '', a: tasks.filter(t => t.etapa === e.id), create: { etapa: e.id },
+    sub: e.e ? `entrega ${WD[parseDay(e.e).getDay()]} ${fDay(e.e)}` : '', a: tasks.filter(t => t.etapa === e.id), create: { etapa: e.id },
   })), { k: 'e-', label: <b>Sem etapa</b>, a: tasks.filter(t => t.etapa == null) }];
   else groups = [{ k: 'all', label: <b>Todas as tarefas</b>, a: tasks }];
   const shown = groups.filter(x => x.a.length || (g === 'status' && !f.q && !f.st.length));
@@ -99,7 +99,7 @@ export function FieldVal({ f, v }) {
   if (f.type === 'select') { const o = f.options.find(x => x.k === v); return o ? <span className="pill" style={{ background: o.c }}>{o.n}</span> : <span className="faint">—</span>; }
   if (f.type === 'checkbox') return <I n="checkc" size={16} style={{ color: 'var(--grn)' }} />;
   if (f.type === 'money') return <span>R$ {(+v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>;
-  if (f.type === 'date') return <span className="date">{fD(+parseDay(v))}</span>;
+  if (f.type === 'date') return <span className="date">{fDay(v)}</span>;
   if (f.type === 'url') return <a href={v} target="_blank" rel="noreferrer noopener" onClick={e => e.stopPropagation()}>{v.replace(/^https?:\/\//, '').slice(0, 24)}</a>;
   return <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</span>;
 }

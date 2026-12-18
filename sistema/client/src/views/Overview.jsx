@@ -1,10 +1,10 @@
 // Visão geral da lista: indicadores, burndown (listas com etapas), distribuição por status, carga por pessoa e prazos.
 import { useMemo, useState } from 'react';
-import { WD, fD, parseDay, sla, prio, pctDone, inScope, currentStage, OUT_OF_SCOPE, TCOL } from '@shared/domain.js';
+import { WD, parseDay, sla, prio, pctDone, inScope, currentStage, OUT_OF_SCOPE, TCOL } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import I from '../icons.jsx';
 import { Avatar, Meter, Tag, ValChip, Dot, StatusBtn, DueLabel } from '../ui.jsx';
-import { tasksOfList, statusesOf, etapasOf, isDoneT, isLateT, dueT, tagsOfSpace, pct, go } from '../model.js';
+import { tasksOfList, statusesOf, etapasOf, isDoneT, isLateT, dueT, tagsOfSpace, pct, go, fDay } from '../model.js';
 
 
 export default function Overview({ l, open }) {
@@ -81,7 +81,7 @@ export default function Overview({ l, open }) {
             {cur ? (
               <>
                 <div className="card-h"><h3>Etapa atual · {cur.id}. {cur.n}</h3><span className="r"><ValChip v={cur.val} /></span></div>
-                <p className="sub">Entrega {cur.e ? `${WD[parseDay(cur.e).getDay()]} ${fD(+parseDay(cur.e))}` : 'a definir'} · validação: {cur.v || '—'}</p>
+                <p className="sub">Entrega {cur.e ? `${WD[parseDay(cur.e).getDay()]} ${fDay(cur.e)}` : 'a definir'} · validação: {cur.v || '—'}</p>
                 {sc.filter(t => t.etapa === cur.id).map(t => <MiniTask key={t.id} t={t} open={open} />)}
                 <div className="card-h" style={{ marginTop: 18 }}><h3>Próximos prazos</h3></div>
               </>
@@ -196,9 +196,9 @@ function Burndown({ etapas, tasks }) {
   const started = now >= data.days[0];
   const hp = hover != null ? data.pts[hover] : null;
   const status = !started
-    ? `Começa ${WD[new Date(data.days[0]).getDay()]} ${fD(data.days[0])}. Meta: ${data.total} tarefas até ${fD(data.last)}.`
+    ? `Começa ${WD[new Date(data.days[0]).getDay()]} ${fDay(data.days[0])}. Meta: ${data.total} tarefas até ${fDay(data.last)}.`
     : data.doneN >= data.total ? 'Todas as tarefas do escopo foram concluídas.'
-      : data.eta ? `No ritmo atual, o escopo termina ${WD[new Date(data.eta).getDay()]} ${fD(data.eta)} ${data.eta > data.last + 864e5 ? '— depois da entrega final (' + fD(data.last) + ')' : '— dentro do prazo'}.`
+      : data.eta ? `No ritmo atual, o escopo termina ${WD[new Date(data.eta).getDay()]} ${fDay(data.eta)} ${data.eta > data.last + 864e5 ? '— depois da entrega final (' + fDay(data.last) + ')' : '— dentro do prazo'}.`
         : 'Nenhuma tarefa concluída ainda: sem previsão de ritmo.';
   return (
     <div className="card burn">
@@ -211,7 +211,7 @@ function Burndown({ etapas, tasks }) {
         <svg viewBox={`0 0 ${W} ${Hh}`} role="img" aria-label={`Burndown: ${data.total} tarefas. ${status}`} onMouseLeave={() => setHover(null)}>
           <defs><linearGradient id="burnfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".22" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient></defs>
           {ticks.map(v => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" /><text x={L - 8} y={y(v) + 4} textAnchor="end" className="axis">{v}</text></g>)}
-          {data.days.map((d, i) => <text key={d} x={x(i)} y={Hh - 8} textAnchor="middle" className={'axis ' + (new Date(d).toDateString() === new Date(now).toDateString() ? 'today' : '')}>{fD(d)}</text>)}
+          {data.days.map((d, i) => <text key={d} x={x(i)} y={Hh - 8} textAnchor="middle" className={'axis ' + (new Date(d).toDateString() === new Date(now).toDateString() ? 'today' : '')}>{fDay(d)}</text>)}
           <line x1={x(0)} y1={y(data.total)} x2={x(data.days.length - 1)} y2={y(0)} className="ideal" />
           {real.length > 1 && <polygon className="area" points={[...real.map(p => p.join(',')), `${real[real.length - 1][0]},${y(0)}`, `${real[0][0]},${y(0)}`].join(' ')} />}
           {real.length > 1 && <polyline points={real.map(p => p.join(',')).join(' ')} className="real" />}
@@ -224,7 +224,7 @@ function Burndown({ etapas, tasks }) {
         </svg>
         {hp && (
           <div className="tip" style={{ left: `${x(hover) / W * 100}%` }}>
-            <b>{WD[new Date(hp.d).getDay()]} {fD(hp.d)}</b>
+            <b>{WD[new Date(hp.d).getDay()]} {fDay(hp.d)}</b>
             <span><Dot c="var(--accent)" round /> Restantes: {hp.remaining == null ? '—' : hp.remaining}</span>
             <span>Ideal: {Math.round(hp.ideal * 10) / 10}</span>
           </div>

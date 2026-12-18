@@ -845,7 +845,22 @@ describe('varredura 18/12 (regressões)', () => {
       const sp = (await (await fetch(`${base}/spaces`, json('POST', { name: 'Temp' }, adm))).json()).id;
       await fetch(`${base}/users`, json('POST', { name: 'Conv', role: 'guest', spaces: [sp] }, adm));
       assert.equal((await fetch(`${base}/spaces/${sp}`, { method: 'DELETE', headers: adm })).status, 200);
-      assert.equal((await s.db.get('SELECT COUNT(*) AS c FROM space_members WHERE space_id = ?', [sp])).c, 0);
+      // desfazer devolve o espaço com o acesso do convidado; um espaço novo nunca reaproveita o id
+      assert.equal((await fetch(`${base}/undo`, json('POST', {}, adm))).status, 200);
+      assert.equal((await s.db.get('SELECT COUNT(*) AS c FROM space_members WHERE space_id = ?', [sp])).c, 1);
+      await fetch(`${base}/spaces/${sp}`, { method: 'DELETE', headers: adm });
+      await fetch(`${base}/undo`, json('POST', {}, adm)); await fetch(`${base}/spaces/${sp}`, { method: 'DELETE', headers: adm });
+      const sp2 = (await (await fetch(`${base}/spaces`, json('POST', { name: 'Outro' }, adm))).json()).id;
+      assert.ok(sp2 > sp);
+      // local (sem APP_PASSWORD): convite cria a conta e já entra, sem erro
+      const local = await listen(createApp(() => s, { realtime: 'poll', serveClient: false, env: {} }));
+      try {
+        const lb = `http://127.0.0.1:${local.address().port}/api`;
+        const zid = (await s.db.get("SELECT id FROM users WHERE name = 'Conv'")).id;
+        const { token } = await (await fetch(`${lb}/users/${zid}/invite`, json('POST', {}, { 'x-user': encodeURIComponent('Vinícius') }))).json();
+        assert.equal((await fetch(`${lb}/invite/${token}`, json('POST', { email: 'conv@exemplo.com', password: 'senha-forte-1' }))).status, 200);
+        assert.equal((await fetch(`${lb}/login`, json('POST', { email: 'conv@exemplo.com', password: 'senha-forte-1' }))).status, 200);
+      } finally { local.close(); }
       // sem SESSION_SECRET o segredo não sai da senha: cookie "derivado" não entra
       const { createHash, createHmac } = await import('node:crypto');
       const old = createHash('sha256').update('dav-session:segredo-da-equipe').digest('hex');

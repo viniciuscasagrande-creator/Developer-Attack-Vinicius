@@ -160,13 +160,15 @@ export function PrioBtn({ t, className = 'cell-btn' }) {
  */
 export function useLiveSel(selected, onChange) {
   const [sel, setSel] = useState(selected);
-  const pending = useRef(0), chain = useRef(Promise.resolve());
+  const pending = useRef(0), chain = useRef(Promise.resolve()), server = useRef(selected);
+  server.current = selected;
   const key = JSON.stringify(selected);
   useEffect(() => { if (!pending.current) setSel(selected); }, [key]);
   const pick = next => {
     setSel(next);
     pending.current++;
-    chain.current = chain.current.then(() => onChange(next)).catch(() => {}).finally(() => { pending.current--; });
+    // Ao terminar a fila, mostra o que o servidor tem (se um envio falhou, a tela volta ao valor real).
+    chain.current = chain.current.then(() => onChange(next)).catch(() => {}).finally(() => { if (!--pending.current) setSel(server.current); });
   };
   return [sel, pick];
 }
@@ -245,12 +247,15 @@ export function TagsBtn({ t, className = 'cell-btn' }) {
  */
 export function DateField({ value, onSave, ...rest }) {
   const full = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100;
-  const last = useRef(value || '');
-  last.current = value || '';
-  const save = v => { if (v !== last.current) { last.current = v; onSave(v); } };
+  const el = useRef(null), last = useRef(value || ''), timer = useRef(null);
+  // Valor novo do servidor entra no campo só quando ninguém está digitando nele (sem remontar e sem perder o foco).
+  useEffect(() => { last.current = value || ''; if (el.current && document.activeElement !== el.current) el.current.value = value || ''; }, [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const save = v => { clearTimeout(timer.current); if (v !== last.current) { last.current = v; onSave(v); } };
   return (
-    <input type="date" key={value || ''} defaultValue={value || ''} {...rest}
-      onChange={e => { if (full(e.target.value)) save(e.target.value); }}
+    <input ref={el} type="date" defaultValue={value || ''} {...rest}
+      // Digitando, "1" de "15" já forma uma data: espera uma pausa curta antes de gravar (o calendário grava igual).
+      onChange={e => { const v = e.target.value; clearTimeout(timer.current); if (full(v)) timer.current = setTimeout(() => save(v), 600); }}
       onBlur={e => { const v = e.target.value; if (!e.target.validity.badInput && (v === '' || full(v))) save(v); }} />
   );
 }

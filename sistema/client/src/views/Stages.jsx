@@ -1,10 +1,10 @@
 // Cronograma por etapas (Gantt de dias úteis) e validação de cada etapa.
-import { WD, fD, parseDay, msgValidacao, OUT_OF_SCOPE } from '@shared/domain.js';
+import { WD, parseDay, msgValidacao, OUT_OF_SCOPE } from '@shared/domain.js';
 import { useApp } from '../store.jsx';
 import { api } from '../api.js';
 import I from '../icons.jsx';
 import { Meter, ValChip, ValSelect, Avatars, DateField } from '../ui.jsx';
-import { tasksOfList, etapasOf, isDoneT, pct } from '../model.js';
+import { tasksOfList, etapasOf, isDoneT, pct, fDay } from '../model.js';
 
 export default function Stages({ l, showMsg, guest }) {
   const { S, now, act } = useApp();
@@ -30,7 +30,7 @@ export default function Stages({ l, showMsg, guest }) {
           <div className="card gantt" style={{ padding: '8px 12px 4px' }}>
             <div className="gt" style={{ gridTemplateColumns: cols }}>
               <div className="ghd" style={{ textAlign: 'left', paddingLeft: 8 }}>Etapa</div>
-              {days.map(d => <div key={d} className={'ghd ' + (d === +today ? 'today' : '')}>{WD[new Date(d).getDay()]} {fD(d)}</div>)}
+              {days.map(d => <div key={d} className={'ghd ' + (d === +today ? 'today' : '')}>{WD[new Date(d).getDay()]} {fDay(d)}</div>)}
               {E.map(e => {
                 const a = tasks.filter(t => t.etapa === e.id), p = pct(a.filter(t => isDoneT(S, t)).length, a.length);
                 const i0 = idx(+parseDay(e.s)), i1 = idx(+parseDay(e.e));

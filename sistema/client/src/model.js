@@ -87,3 +87,10 @@ export function timeAgo(ts, now = Date.now()) {
 export const COLORS = ['#7b68ee', '#6366f1', '#2f6bf0', '#0aa5a5', '#12915a', '#84a61b', '#d18a00', '#e5622a', '#d92d4a', '#c2338a', '#8a8f98', '#3d4049'];
 
 export const go = path => { location.hash = '#/' + path; };
+
+/** Data 'AAAA-MM-DD' (ou instante local) como dd/mm, sem passar pelo fuso: o mesmo dia em qualquer lugar. */
+export const fDay = v => {
+  if (!v) return '—';
+  if (typeof v === 'string') { const [, m, d] = v.split('-'); return `${d}/${m}`; }
+  const x = new Date(v); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`;
+};

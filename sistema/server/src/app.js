@@ -99,7 +99,7 @@ export function createApp(getStore, { realtime = process.env.VERCEL ? 'poll' : '
 
   // Segredo das sessões: SESSION_SECRET, ou um aleatório guardado no banco (igual em todas as instâncias).
   api.use(async (_req, _res, next) => {
-    if (auth.secret || !auth.required || auth.misconfigured) return next();
+    if (auth.secret || auth.misconfigured) return next(); // local (sem senha) também: convite e login por e-mail assinam o cookie
     try { auth.secret = await (await getStore()).sessionSecret(); next(); } catch (e) { next(e); }
   });
 
